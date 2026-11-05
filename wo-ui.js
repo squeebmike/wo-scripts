@@ -799,6 +799,8 @@ function polishNavigation(){
     {slug:'pull-list',label:'Comic Pull List',href:'/preorders/pull-list',image:NAV_ART.comics,meta:'Regular cover · pay at pickup'},
     {slug:'books',label:'Books & Backorders',href:'/books',image:BRAND_LOGO,meta:'Order any book in print'},
     {slug:'articles',label:'Pocket Guides',href:'/pocket-guides',image:NAV_ART.comics,meta:'MTG, Pokémon, sports & comics'},
+    {slug:'mtg-lessons',label:'Learn to Play Magic',href:'/mtg-rules#play-table',meta:'Interactive battlefield lessons'},
+    {slug:'mtg-judge',label:'MTG Judge',href:'/mtg-judge',meta:'Card text and rules answers'},
     {slug:'mtg-guides',label:'MTG Articles & Checklists',href:'/pocket-guides/mtg',meta:'Set guides and releases'},
     {slug:'pokemon-guides',label:'Pokémon Articles & Checklists',href:'/pocket-guides/pokemon',meta:'Sets, cards and collecting'},
     {slug:'baseball-guides',label:'Baseball Guides & Checklists',href:'/pocket-guides/baseball',meta:'Topps and Bowman'},
@@ -863,7 +865,7 @@ function polishNavigation(){
     var grid=document.createElement('div');grid.className='mp-cool-grid';var comics=document.createElement('section');comics.className='mp-nav-group';comics.innerHTML='<h3>Comics &amp; Books</h3><a href="/comics/search">Search all comics →</a>';var explore=document.createElement('section');explore.className='mp-nav-group';explore.innerHTML='<h3>Explore</h3>';var guides=document.createElement('section');guides.className='mp-nav-group';guides.innerHTML='<h3>Pocket Guides</h3>';grid.appendChild(comics);grid.appendChild(guides);grid.appendChild(explore);items.forEach(function(item){
       var link=document.createElement('a');link.className='mp-cool-object mp-cool-object--'+item.slug;link.href=item.href;
       
-      var copy=document.createElement('span');copy.className='mp-counter-copy';var strong=document.createElement('strong');strong.textContent=item.label;copy.appendChild(strong);var meta=document.createElement('span');meta.textContent=item.meta;copy.appendChild(meta);link.appendChild(copy);(/comic-new-releases|preorders|books/.test(item.slug)?comics:/guides|articles/.test(item.slug)?guides:explore).appendChild(link);
+      var copy=document.createElement('span');copy.className='mp-counter-copy';var strong=document.createElement('strong');strong.textContent=item.label;copy.appendChild(strong);var meta=document.createElement('span');meta.textContent=item.meta;copy.appendChild(meta);link.appendChild(copy);(/comic-new-releases|preorders|books/.test(item.slug)?comics:/guides|articles|mtg-lessons|mtg-judge/.test(item.slug)?guides:explore).appendChild(link);
     });list.appendChild(grid);
   }
   function buildMobileDrawer(nav,menu,coolItems,items){
