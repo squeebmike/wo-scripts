@@ -1217,9 +1217,57 @@ function loadSitePolish(){
   }
   if(document.body)mount();else document.addEventListener('DOMContentLoaded',mount,{once:true});
 }
+// LIVE ON WHATNOT (store, 2026-11-27): while a Whatnot show is live, a pill in
+// the bottom-left corner of every page says so, with the show's title and a
+// WATCH NOW link to it. The Worker answers /public/live-now from KV (edge-
+// cached 30 s); checked on load and every 2 minutes while the tab is open.
+// Closing it hides it for that show only. Bottom-left keeps it off the chat.
+var MP_LIVE_NOW_API='https://still-resonance-4f87.swarnerauto.workers.dev/public/live-now';
+function mountLiveBanner(){
+  if(window.__MP_LIVE_BANNER__)return;window.__MP_LIVE_BANNER__=true;
+  var el=null,shown='';
+  function closedFor(url){try{return sessionStorage.getItem('mp-live-closed')===url;}catch(e){return false;}}
+  function hide(){if(el&&el.parentNode)el.parentNode.removeChild(el);el=null;shown='';}
+  function render(d){
+    if(!d||!d.live||!/^https:\/\/www\.whatnot\.com\//.test(String(d.url||''))||closedFor(d.url)){hide();return;}
+    if(shown===d.url+'|'+d.title)return;
+    hide();shown=d.url+'|'+d.title;
+    if(!document.getElementById('mp-live-banner-css')){
+      var st=document.createElement('style');st.id='mp-live-banner-css';
+      st.textContent='.mp-live{position:fixed;left:16px;bottom:16px;z-index:2147483000;display:flex;align-items:center;gap:10px;max-width:min(420px,calc(100vw - 110px));padding:10px 12px 10px 14px;border-radius:999px;background:#140626;border:2px solid #9ee814;box-shadow:0 8px 28px rgba(0,0,0,.45);font-family:inherit;color:#fff;text-decoration:none;animation:mp-live-in .4s ease-out}'+
+        '.mp-live:hover{border-color:#b6ff3a}.mp-live__dot{flex:none;width:10px;height:10px;border-radius:50%;background:#ff2d55;box-shadow:0 0 0 0 rgba(255,45,85,.7);animation:mp-live-pulse 1.6s infinite}'+
+        '.mp-live__txt{min-width:0;display:flex;flex-direction:column;line-height:1.15}.mp-live__tag{font-size:11px;font-weight:900;letter-spacing:.08em;color:#9ee814;white-space:nowrap}'+
+        '.mp-live__title{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+        '.mp-live__go{flex:none;padding:7px 12px;border-radius:999px;background:#9ee814;color:#140626;font-size:12px;font-weight:900;letter-spacing:.04em}'+
+        '.mp-live__x{flex:none;width:22px;height:22px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:14px;line-height:22px;padding:0;cursor:pointer}'+
+        '@keyframes mp-live-pulse{70%{box-shadow:0 0 0 9px rgba(255,45,85,0)}100%{box-shadow:0 0 0 0 rgba(255,45,85,0)}}@keyframes mp-live-in{from{transform:translateY(20px);opacity:0}}'+
+        '@media (prefers-reduced-motion:reduce){.mp-live,.mp-live__dot{animation:none}}';
+      document.head.appendChild(st);
+    }
+    el=document.createElement('a');el.className='mp-live';el.href=d.url;el.target='_blank';el.rel='noopener';
+    el.setAttribute('aria-label','We are live on Whatnot now: '+(d.title||'')+'. Watch now');
+    var dot=document.createElement('span');dot.className='mp-live__dot';
+    var txt=document.createElement('span');txt.className='mp-live__txt';
+    var tag=document.createElement('span');tag.className='mp-live__tag';tag.textContent='LIVE NOW ON WHATNOT';
+    var ti=document.createElement('span');ti.className='mp-live__title';ti.textContent=String(d.title||'Join the show');
+    txt.appendChild(tag);txt.appendChild(ti);
+    var go=document.createElement('span');go.className='mp-live__go';go.textContent='WATCH';
+    var x=document.createElement('button');x.type='button';x.className='mp-live__x';x.setAttribute('aria-label','Hide');x.textContent='×';
+    x.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();try{sessionStorage.setItem('mp-live-closed',d.url);}catch(_){}hide();});
+    el.appendChild(dot);el.appendChild(txt);el.appendChild(go);el.appendChild(x);
+    document.body.appendChild(el);
+  }
+  function check(){
+    if(document.hidden)return;
+    fetch(MP_LIVE_NOW_API,{headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():null;}).then(render).catch(function(){});
+  }
+  check();window.setInterval(check,120000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)check();});
+}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',init);}
 else{init();}
 loadSitePolish();
+if(document.body)mountLiveBanner();else document.addEventListener('DOMContentLoaded',mountLiveBanner,{once:true});
 loadAccountPages();
 loadHomepageRedesign();
 loadShopPreorders();
