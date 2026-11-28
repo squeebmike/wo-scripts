@@ -724,7 +724,13 @@ function mergeCmsSchedule(cmsSchedule,fileSchedule){
     }
     return event;
   });
+  // A live show the schedule doesn't list (the Worker adds it while Whatnot says it's live).
+  precise.forEach(function(candidate){if(candidate&&candidate.live&&!cmsSchedule.events.some(function(event){return event.href===candidate.href;}))cmsSchedule.events.push(candidate);});
   cmsSchedule.appearances=[];
+  // 2026-11-28: the page's CMS list has dates only, so readCmsSchedule() calls a show dated today live all day.
+  // With the Worker's real times merged in, that early guess has to go -- prepareSchedule() sets live again
+  // only for a show that is actually on now (the Worker ends a Whatnot show's window unless Whatnot says it's live).
+  cmsSchedule.live=false;cmsSchedule.liveTitle='';cmsSchedule.liveDescription='';cmsSchedule.liveUrl='';cmsSchedule.embedUrl='';
   cmsSchedule.activeEvent=cmsSchedule.events.find(function(event){return isEventActive(event,new Date());})||null;
   cmsSchedule.nextLive=null;cmsSchedule.nextInPerson=null;
   return cmsSchedule;
