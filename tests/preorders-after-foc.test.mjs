@@ -34,7 +34,6 @@ assert.match(source, /afterLeft===1\?'Last copy left':afterLeft\+' copies left'/
 assert.match(source, /max="'\+\(after&&afterLeft\?Math\.min\(50,afterLeft\):50\)\+'"/);
 assert.match(source, /var cap=match\.sku\.afterFoc\?Math\.max\(1,Number\(match\.sku\.afterFocLeft\|\|0\)\):50;/);
 assert.match(source, /available:sku\.afterFoc\?Math\.max\(0,Number\(sku\.afterFocLeft\|\|0\)\):50/);
-assert.match(source, /familyHtml\(families,cycleSellMode\(cycle\)\)/);
 assert.match(source, /familyHtml\(families,cycleSellMode\(entry\.cycle\)\)/);
 // Week header, nav and countdown say what's going on.
 assert.match(source, /cycle\.afterFocOpen\?'FOC closed · limited copies left'/);

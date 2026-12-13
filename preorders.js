@@ -7,14 +7,9 @@ var SUPABASE_URL='https://vroknjrxubsqyexngwus.supabase.co';
 var SUPABASE_KEY='sb_publishable_wbpX2nL8l-4NbXtZNG_bjA_nabSYaJ5';
 var SESSION_KEY='mp-foc-session-v1';
 // PRH and Lunar are two separate comics distributors this store receives
-// weekly FOC files from (not "books vs comics" -- both carry real single-
-// issue comics, just different publisher lines). They're kept as two
-// separate cycle lists behind a distributor toggle rather than interleaved
-// under one "latest cycle" view, matching how the dashboard's own FOC Wall
-// keeps them apart. PRH stays the default so a bookmarked/shared
-// /preorders link (with no distributor in it) keeps showing exactly what
-// it always has.
-var state={distributor:'PRH',cycles:null,session:readJson(SESSION_KEY,null),filters:{q:'',publisher:'all',artist:'all',kind:'all',type:'all'},timer:null,cycleObserver:null,lazyReady:false,lastLazyScrollY:0,scrollBound:false,deepLinkHandled:false,loadingCycles:new Set()};
+// weekly FOC files from. Both now show on one page, sorted by deadline.
+var DISTRIBUTORS=['PRH','Lunar'];
+var state={cycles:null,articles:null,session:readJson(SESSION_KEY,null),filters:{q:'',publisher:'all',artist:'all',kind:'all',type:'all'},timer:null,cycleObserver:null,lazyReady:false,lastLazyScrollY:0,scrollBound:false,deepLinkHandled:false,loadingCycles:new Set()};
 
 function trackPreorderEvent(name,params){try{window.dataLayer=window.dataLayer||[];if(typeof window.gtag==='function')window.gtag('event',name,params||{});else window.dataLayer.push(Object.assign({event:name},params||{}));}catch(_){}}
 function preorderAnalyticsItem(match,quantity){return{item_id:String(match.sku.id||''),item_name:titleForFamily(match.family)+' · '+(match.sku.variantLabel||'Cover A'),item_category:'Comic preorder',price:Number(match.sku.priceCents||0)/100,quantity:Math.max(1,Number(quantity||1))};}
@@ -31,7 +26,7 @@ function money(cents){return new Intl.NumberFormat('en-US',{style:'currency',cur
 // (customer_cutoff_at, which does carry a time) still convert to Pacific.
 function dateLabel(value,withTime){if(!value)return'TBA';var dateOnly=/^\d{4}-\d{2}-\d{2}$/.test(value);var d=new Date(value);return new Intl.DateTimeFormat('en-US',{timeZone:dateOnly?'UTC':'America/Los_Angeles',weekday:'short',month:'short',day:'numeric',year:'numeric',hour:withTime?'numeric':undefined,minute:withTime?'2-digit':undefined,timeZoneName:withTime?'short':undefined}).format(d);}
 function unique(values){return Array.from(new Set(values.filter(Boolean))).sort(function(a,b){return a.localeCompare(b);});}
-function titleForFamily(family){return(family.seriesName||family.title)+(family.issueNumber?' #'+family.issueNumber:'');}
+function titleForFamily(family){var name=family.seriesName||family.title||'';return name+(family.issueNumber&&!/#\s*\d/.test(name)?' #'+family.issueNumber:'');}
 // A ratio cover the shop already holds a copy of: sold on our own item page
 // (buy now or make an offer) instead of "Price coming soon".
 function shopCopy(sku){return sku&&sku.shopHref&&/^\/item\/[^/?#]+$/.test(String(sku.shopHref))&&Number(sku.shopPriceCents)>0?{href:String(sku.shopHref),cents:Number(sku.shopPriceCents)}:null;}
@@ -57,13 +52,14 @@ function preorderCartLines(){return(window.WO&&typeof window.WO.getCart==='funct
 function preorderLineFor(match,qty){var family=match.family,sku=match.sku,cycle=match.cycle;return{id:'foc:'+sku.id,kind:'preorder',skuId:sku.id,cycleId:cycle.id,focDate:cycle.foc_date,name:(family.seriesName||family.title)+' · '+(sku.variantLabel||'Cover A'),image:sku.coverImageUrl||'',upc:sku.upc||'',price:Number(sku.priceCents||0)/100,available:sku.afterFoc?Math.max(0,Number(sku.afterFocLeft||0)):50,qty:Math.max(1,Math.min(sku.afterFoc?Math.max(1,Number(sku.afterFocLeft||0)):50,Number(qty||1)))};}
 async function savePick(skuId,quantity){if(!token())return false;try{await api('/public/preorders/picks',{method:'PATCH',body:JSON.stringify({storeId:STORE_ID,skuId:skuId,quantity:quantity})});return true;}catch(error){console.warn('[Mana Pocket] Comic pull could not be saved:',error.message);return false;}}
 
-// Every helper below used to read the single state.catalog; now it reads
-// across state.cycles (one entry per open/closed FOC week, newest first --
-// see loadCatalog). A cart can hold picks from more than one week at once,
-// so anything id-keyed (findSku) has to search every week, not just one.
+// One page for both distributors (store, 2026-12-13: "One page with PRH and
+// Lunar together, sorted by deadline"). Each real FOC cycle still loads and
+// checks out on its own (each is its own distributor order), but cycles that
+// share a customer deadline show as one section. A cart can hold picks from
+// more than one week, so anything id-keyed (findSku) searches every cycle.
 function allSkus(){return(state.cycles||[]).flatMap(function(entry){return(entry.families||[]).flatMap(function(family){return family.variants.map(function(sku){return{family:family,sku:sku,cycle:entry.cycle};});});});}
 function findSku(id){var match=allSkus().find(function(entry){return entry.sku.id===id;});return match||null;}
-function cycleById(id){var entry=(state.cycles||[]).find(function(e){return e.cycle.id===id;});return entry?entry.cycle:null;}
+function cycleById(id){var group=groupById(id);if(group)return group.cycle;var entry=(state.cycles||[]).find(function(e){return e.cycle.id===id;});return entry?entry.cycle:null;}
 function cycleOpen(cycle){return!!(cycle&&cycle.status==='open'&&new Date(cycle.customer_cutoff_at).getTime()>Date.now());}
 // After FOC the store keeps selling the copies it ordered that nobody has
 // bought yet (the Worker sets afterFocOpen on the week, afterFoc/afterFocLeft
@@ -71,6 +67,20 @@ function cycleOpen(cycle){return!!(cycle&&cycle.status==='open'&&new Date(cycle.
 function cycleRank(cycle){return cycleOpen(cycle)?0:(cycle&&cycle.afterFocOpen?1:2);}
 function cycleSellMode(cycle){return cycle&&cycle.isOpen?true:(cycle&&cycle.afterFocOpen?'after':false);}
 function sortCycleEntries(entries){return entries.sort(function(a,b){var ao=cycleOpen(a.cycle),bo=cycleOpen(b.cycle);if(cycleRank(a.cycle)!==cycleRank(b.cycle))return cycleRank(a.cycle)-cycleRank(b.cycle);var at=new Date(a.cycle.customer_cutoff_at).getTime()||0,bt=new Date(b.cycle.customer_cutoff_at).getTime()||0;return ao?at-bt:bt-at;});}
+// customer_cutoff_at is 12:01 AM Pacific Monday; customers read it as
+// "Sunday 11:59 PM", so both the label and the grouping day step back 2 min.
+function cutoffInstant(value){var t=new Date(value).getTime();return new Date(isNaN(t)?Date.now():t-120000);}
+function pacificDay(value){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).format(cutoffInstant(value));}catch(_){return String(value||'').slice(0,10);}}
+function deadlineText(value,short){try{return new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',weekday:short?'short':'long',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(cutoffInstant(value));}catch(_){return dateLabel(value,true);}}
+function deadlineGroups(){
+  var byKey={},groups=[];
+  (state.cycles||[]).forEach(function(entry){var c=entry.cycle,key=pacificDay(c.customer_cutoff_at||c.foc_date)+'-'+cycleRank(c),group=byKey[key];if(!group){group=byKey[key]={key:key,members:[]};groups.push(group);}group.members.push(entry);});
+  groups.forEach(function(group){var lead=group.members.find(function(m){return cycleOpen(m.cycle);})||group.members[0];group.cycle=Object.assign({},lead.cycle,{id:'d-'+group.key,isOpen:group.members.some(function(m){return m.cycle.isOpen;}),afterFocOpen:group.members.some(function(m){return m.cycle.afterFocOpen;})});});
+  return sortCycleEntries(groups);
+}
+function groupById(id){return deadlineGroups().find(function(group){return group.cycle.id===id;})||null;}
+function groupLoaded(group){return group.members.every(function(m){return Array.isArray(m.families)||m.error;})&&group.members.some(function(m){return Array.isArray(m.families);});}
+function groupLoading(group){return group.members.some(function(m){return state.loadingCycles.has(m.cycle.id);});}
 function onPreordersPage(){return(location.pathname.replace(/\/$/,'')||'/')==='/preorders';}
 function mount(){
   // This file now loads site-wide (wo-ui.js's loadPreorderCartHelpers) so
@@ -96,36 +106,26 @@ function mount(){
     document.body.prepend(nav);nav.querySelector('[data-foc-theme]').addEventListener('click',function(){if(token())location.href='/account';else if(window.WO&&typeof window.WO.openTheme==='function')window.WO.openTheme();});
   }
   var app=document.getElementById('mp-foc-app');
-  if(!app){app=document.createElement('main');app.id='mp-foc-app';app.innerHTML='<div class="mp-foc-shell"><header><div class="mp-foc-eyebrow">The Mana Pocket · Comic preorders</div><h1 class="mp-foc-title">Preorder the cover you want.</h1><p class="mp-foc-intro">Choose your week, pick your covers, and pay before the deadline.</p><a class="mp-foc-pull-link" href="/preorders/pull-list">Want every issue? Start a pull list →</a><nav class="mp-foc-distributor-tabs" aria-label="Choose a distributor" data-distributor-tabs></nav></header><div data-foc-dynamic><div class="mp-foc-loading"><b>Opening the pull box…</b><span>Loading this week’s comic covers.</span></div></div></div>';var footer=document.querySelector('.footer-section,.Footer,.footer');if(footer)footer.parentNode.insertBefore(app,footer);else document.body.appendChild(app);}
+  if(!app){app=document.createElement('main');app.id='mp-foc-app';app.innerHTML='<div class="mp-foc-shell"><header><div class="mp-foc-eyebrow">The Mana Pocket · Comic preorders</div><h1 class="mp-foc-title">Preorder the cover you want.</h1><p class="mp-foc-intro"></p><a class="mp-foc-pull-link" href="/preorders/pull-list">Want every issue? Start a pull list →</a></header><div data-foc-dynamic><div class="mp-foc-loading"><b>Opening the pull box…</b><span>Loading this week’s comic covers.</span></div></div></div>';var footer=document.querySelector('.footer-section,.Footer,.footer');if(footer)footer.parentNode.insertBefore(app,footer);else document.body.appendChild(app);}
+  var intro=app.querySelector('.mp-foc-intro');if(intro)intro.textContent='Every comic with a deadline coming up, soonest first. Pick your cover, tap add, and pay before the deadline.';
+  // The loader's shell still has the old distributor-tab slot; both
+  // distributors now share one list, so it stays empty (hidden in CSS).
+  app.querySelectorAll('[data-distributor-tabs]').forEach(function(node){node.innerHTML='';node.hidden=true;});
+  if(!document.querySelector('[data-foc-cartbar]')){var bar=document.createElement('div');bar.className='mp-foc-cartbar';bar.setAttribute('data-foc-cartbar','');bar.hidden=true;app.appendChild(bar);}
   if(!state.scrollBound){state.scrollBound=true;window.addEventListener('scroll',bindCycleLazyLoading,{passive:true});}
-  renderDistributorTabs();
   loadCatalog();
 }
 
-// Two distinct distributor accounts (see the state.distributor comment
-// above) sharing this one page -- switching tabs is a full reload of the
-// cycle list under the new distributor, same as changing which store this
-// page is even pointed at, so nothing from the previous distributor's
-// lazy-loaded weeks carries over.
-function renderDistributorTabs(){
-  var host=document.querySelector('[data-distributor-tabs]');if(!host)return;
-  host.innerHTML=['PRH','Lunar'].map(function(d){return'<button type="button" class="mp-foc-distributor-tab'+(state.distributor===d?' active':'')+'" data-distributor="'+d+'" aria-pressed="'+(state.distributor===d)+'">'+esc(d)+'</button>';}).join('');
-  host.querySelectorAll('[data-distributor]').forEach(function(button){button.addEventListener('click',function(){switchDistributor(button.dataset.distributor);});});
-}
-function switchDistributor(distributor){
-  if(distributor===state.distributor)return;
-  state.distributor=distributor==='Lunar'?'Lunar':'PRH';
-  state.cycles=null;state.lazyReady=false;state.deepLinkHandled=true; // a deep-linked ?sku= only ever resolves against the distributor the page loaded with -- see ensureDeepLinkCatalog's cross-distributor fallback below, which runs once on first load
-  if(state.cycleObserver){state.cycleObserver.disconnect();state.cycleObserver=null;}
-  renderDistributorTabs();
-  loadCatalog();
-}
-
+function weeksFor(distributor){return api('/public/preorders/weeks?summary=1&distributor='+encodeURIComponent(distributor)+'&store_id='+encodeURIComponent(STORE_ID),{auth:false}).then(function(data){return(data.cycles||[]).map(function(cycle){return{cycle:cycle,families:null,error:'',distributor:distributor};});});}
 async function loadCatalog(){
   try{
-    var data=await api('/public/preorders/weeks?summary=1&distributor='+encodeURIComponent(state.distributor)+'&store_id='+encodeURIComponent(STORE_ID),{auth:false});state.cycles=sortCycleEntries((data.cycles||[]).map(function(cycle){return{cycle:cycle,families:null,error:''};}));render();
-    var requested=new URLSearchParams(location.search).get('cycle');var first=(requested&&state.cycles.find(function(entry){return entry.cycle.id===requested||entry.cycle.foc_date===requested;}))||state.cycles[0];
+    var failed=0,lists=await Promise.all(DISTRIBUTORS.map(function(d){return weeksFor(d).catch(function(error){failed++;console.warn('[Mana Pocket] '+d+' weeks could not load:',error.message);return[];});}));
+    if(failed===DISTRIBUTORS.length)throw new Error('The preorder list could not load. Refresh to try again.');
+    state.cycles=sortCycleEntries([].concat.apply([],lists));render();
+    var requested=new URLSearchParams(location.search).get('cycle'),groups=deadlineGroups();
+    var first=(requested&&groups.find(function(group){return group.cycle.id===requested||group.members.some(function(m){return m.cycle.id===requested||m.cycle.foc_date===requested;});}))||groups[0];
     if(first)await loadCycleCatalog(first.cycle.id);
+    loadArticleBooks();
     await ensureDeepLinkCatalog();state.lazyReady=true;render();handleDeepLink();
     // "Open pulls & pay" on the account page's saved-pulls card links here
     // with ?cart=1 -- without this, that link only scrolled to the FOC week
@@ -136,31 +136,32 @@ async function loadCatalog(){
   catch(error){document.querySelector('[data-foc-dynamic]').innerHTML='<div class="mp-foc-empty"><h2>Comic preorders are getting bagged and boarded.</h2><p>'+esc(error.message)+'</p><a class="mp-foc-button ghost" href="/">Back to the shop</a></div>';}
 }
 
-async function loadCycleCatalog(cycleId){
+// Takes a deadline section id (loads every distributor's cycle in it) or one
+// real cycle id.
+async function loadCycleCatalog(id){var group=groupById(id);if(group){await Promise.all(group.members.map(function(m){return loadOneCycle(m.cycle.id);}));return;}await loadOneCycle(id);}
+async function loadOneCycle(cycleId){
   var entry=(state.cycles||[]).find(function(item){return item.cycle.id===cycleId;});
   if(!entry||Array.isArray(entry.families)||state.loadingCycles.has(cycleId))return;
   state.loadingCycles.add(cycleId);entry.error='';render();
-  try{var data=await api('/public/preorders?store_id='+encodeURIComponent(STORE_ID)+'&distributor='+encodeURIComponent(state.distributor)+'&cycle='+encodeURIComponent(cycleId),{auth:false});entry.cycle=data.cycle;entry.families=data.families||[];}
+  try{var data=await api('/public/preorders?store_id='+encodeURIComponent(STORE_ID)+'&distributor='+encodeURIComponent(entry.distributor||'PRH')+'&cycle='+encodeURIComponent(cycleId),{auth:false});entry.cycle=data.cycle;entry.families=data.families||[];}
   catch(error){entry.error=error.message||'This FOC could not be loaded.';}
   finally{state.loadingCycles.delete(cycleId);sortCycleEntries(state.cycles);render();}
 }
 
-// A shared link to one exact cover (?sku=...) doesn't say which distributor
-// it came from, and the page only ever loads one distributor's weeks at a
-// time -- if the sku isn't found under whichever distributor the page
-// booted with (PRH, by default), try the other one once before giving up,
-// so a shared Lunar cover link opened fresh still resolves instead of
-// silently looking like a dead/removed preorder.
+// A shared link to one exact cover (?sku=...) can be in any open week from
+// either distributor: open weeks one at a time until it turns up.
 async function ensureDeepLinkCatalog(){
   var skuId=new URLSearchParams(location.search).get('sku');if(!skuId||findSku(skuId))return;
-  for(var i=0;i<(state.cycles||[]).length;i++){if(!Array.isArray(state.cycles[i].families))await loadCycleCatalog(state.cycles[i].cycle.id);if(findSku(skuId))return;}
-  if(state.deepLinkHandled)return; // already tried the fallback distributor once (switchDistributor sets this) -- don't loop
-  state.distributor=state.distributor==='Lunar'?'PRH':'Lunar';
-  renderDistributorTabs();
-  var data=await api('/public/preorders/weeks?summary=1&distributor='+encodeURIComponent(state.distributor)+'&store_id='+encodeURIComponent(STORE_ID),{auth:false}).catch(function(){return{cycles:[]};});
-  state.cycles=sortCycleEntries((data.cycles||[]).map(function(cycle){return{cycle:cycle,families:null,error:''};}));
-  for(var j=0;j<state.cycles.length;j++){await loadCycleCatalog(state.cycles[j].cycle.id);if(findSku(skuId))return;}
+  for(var i=0;i<(state.cycles||[]).length;i++){if(!Array.isArray(state.cycles[i].families))await loadOneCycle(state.cycles[i].cycle.id);if(findSku(skuId))return;}
 }
+
+// Articles that cover a comic ("Big books" strip + a link on the card).
+function bookKey(value){var m=String(value||'').replace(/[’‘`´]/g,"'").match(/^(.*?)#\s*(\d+)/);if(!m)return'';return m[1].toLowerCase().replace(/'/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim()+'#'+Number(m[2]);}
+function loadArticleBooks(){if(state.articles)return;state.articles=[];fetch(API+'/public/article-books').then(function(r){return r.ok?r.json():{};}).then(function(data){state.articles=(data.articles||[]).filter(function(a){return a&&/^[a-z0-9-]+$/.test(String(a.slug||''));});if(state.articles.length)render();}).catch(function(){});}
+function articleFor(family){if(!state.articles||!state.articles.length||!family.issueNumber)return null;var key=bookKey((family.seriesName||family.title)+' #'+family.issueNumber);if(!key)return null;return state.articles.find(function(a){return(a.books||[]).some(function(line){return bookKey(line)===key;});})||null;}
+// A real first issue -- not a collected edition the file also marks issue 1
+// (Epic Collections, omnibuses: no "#1" in their title).
+function isNumberOne(family){return(!!family.isFirstIssue||String(family.issueNumber||'').replace(/^0+/,'')==='1')&&(!!family.seriesName||/#\s*0*1\b/.test(String(family.title||'')));}
 
 function countdownHtml(cycle){
   if(!cycle.isOpen&&cycle.afterFocOpen)return'<b>LIMITED<small>COPIES LEFT</small></b>';
@@ -180,43 +181,107 @@ function filteredFamiliesFor(entry){
 }
 function weekPickerHtml(entries){
   var selected=location.hash.slice(1)||('foc-week-'+entries[0].cycle.id);
-  return '<nav class="mp-foc-week-picker" aria-label="Choose an FOC week"><label for="mp-foc-week-select">FOC week</label><select id="mp-foc-week-select">'+[0,1,2].map(function(rank){
+  return '<nav class="mp-foc-week-picker" aria-label="Choose a deadline"><label for="mp-foc-week-select">Deadline</label><select id="mp-foc-week-select">'+[0,1,2].map(function(rank){
     var rows=entries.filter(function(entry){return cycleRank(entry.cycle)===rank;});if(!rows.length)return '';
-    return '<optgroup label="'+['Open for preorders','Limited copies left','Closed weeks'][rank]+'">'+rows.map(function(entry){var id='foc-week-'+entry.cycle.id;return '<option value="'+esc(id)+'"'+(selected===id?' selected':'')+'>'+esc(dateLabel(entry.cycle.foc_date,false))+'</option>';}).join('')+'</optgroup>';
+    return '<optgroup label="'+['Open for preorders','Limited copies left','Closed weeks'][rank]+'">'+rows.map(function(entry){var id='foc-week-'+entry.cycle.id;return '<option value="'+esc(id)+'"'+(selected===id?' selected':'')+'>'+esc(rank===0&&entry.cycle.customer_cutoff_at?'Order by '+deadlineText(entry.cycle.customer_cutoff_at,true):dateLabel(entry.cycle.foc_date,false))+'</option>';}).join('')+'</optgroup>';
   }).join('')+'</select></nav>';
+}
+// Top of the page: this week's deadline with a live countdown.
+function heroHtml(groups){
+  var group=groups.find(function(g){return cycleOpen(g.cycle);});if(!group)return'';
+  var count=groupLoaded(group)?group.members.reduce(function(n,m){return n+(m.families||[]).length;},0):0;
+  return'<section class="mp-foc-hero"><div class="mp-foc-hero-copy"><span class="mp-foc-eyebrow">This week’s deadline</span><strong>Order by '+esc(deadlineText(group.cycle.customer_cutoff_at))+'</strong><span>'+(count?count+' books · ':'')+'we place our distributor order right after. Books nobody preorders may not come in.</span></div><div class="mp-foc-countdown" data-foc-countdown data-cycle-id="'+esc(group.cycle.id)+'">'+countdownHtml(group.cycle)+'</div><a class="mp-foc-button" href="#foc-week-'+esc(group.cycle.id)+'" data-jump>See this week’s books ↓</a></section>';
+}
+// "Big books": #1s, new series and anything we wrote an article about.
+function bigBooks(groups){
+  var out=[];
+  groups.filter(function(g){return cycleRank(g.cycle)===0;}).forEach(function(group){
+    var rows=[];group.members.forEach(function(entry){(entry.families||[]).forEach(function(family){var article=articleFor(family),seen=titleForFamily(family).toLowerCase();if(out.concat(rows).some(function(r){return titleForFamily(r.family).toLowerCase()===seen;}))return;var score=(article?2:0)+(isNumberOne(family)?1:0)+(family.isNewSeries?1:0);if(score)rows.push({family:family,cycle:entry.cycle,article:article,score:score});});});
+    rows.sort(function(a,b){return b.score-a.score;});out=out.concat(rows);
+  });
+  return out.slice(0,14);
+}
+function bigBooksHtml(groups){
+  var rows=bigBooks(groups);if(!rows.length)return'';
+  return'<section class="mp-foc-bigbooks" aria-label="Big books"><h2>Big books</h2><div class="mp-foc-bigbooks-row">'+rows.map(function(row){
+    var family=row.family,sku=family.variants[0]||{},title=titleForFamily(family);
+    var href=row.article?'/articles/'+row.article.slug:'#fam-'+family.id;
+    return'<a class="mp-foc-big" href="'+esc(href)+'"'+(row.article?'':' data-jump')+'>'+(sku.coverImageUrl?'<img loading="lazy" decoding="async" src="'+esc(sku.coverImageUrl)+'" alt="'+esc(title)+'">':'<span class="mp-foc-big-blank">'+esc(title)+'</span>')+'<b>'+esc(title)+'</b><small>'+(row.article?'Read about it →':'Pick a cover ↓')+'</small><em>Order by '+esc(deadlineText(row.cycle.customer_cutoff_at,true))+'</em></a>';
+  }).join('')+'</div></section>';
+}
+// Sign-up for the Thursday deadline email. Built once so typing is never
+// wiped by a re-render. The Worker emails a confirm link first.
+function signupHtml(){return'<details class="mp-foc-signup"><summary><b>Get the Thursday email</b><span>The books with a deadline coming up, once a week.</span></summary><form data-signup-form novalidate><input type="email" name="email" autocomplete="email" required placeholder="Your email" aria-label="Your email"><input type="text" name="name" autocomplete="given-name" maxlength="80" placeholder="First name (optional)" aria-label="First name (optional)"><input class="mp-foc-hp" type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true"><label class="mp-foc-consent"><input type="checkbox" name="consent"> Yes, email me about comic preorders from The Mana Pocket. I can unsubscribe any time.</label><button class="mp-foc-button" type="submit">Sign me up</button><div data-signup-status aria-live="polite"></div></form></details>';}
+function bindSignup(host){
+  var form=host.querySelector('[data-signup-form]');if(!form)return;var out=form.querySelector('[data-signup-status]');
+  form.addEventListener('submit',async function(event){
+    event.preventDefault();var data=new FormData(form),button=form.querySelector('button[type="submit"]');
+    if(!form.querySelector('[name="consent"]').checked){status(out,'Tick the box to say it is OK to email you.','error');return;}
+    button.disabled=true;status(out,'Sending…');
+    try{var result=await api('/public/new-arrivals/signup',{method:'POST',auth:false,body:JSON.stringify({storeId:STORE_ID,email:String(data.get('email')||'').trim(),name:String(data.get('name')||'').trim(),company:String(data.get('company')||''),consent:true})});status(out,result.message||'Check your email and tap the link to finish.','success');trackPreorderEvent('sign_up',{method:'thursday_email'});form.reset();}
+    catch(error){status(out,error.message,'error');}
+    finally{button.disabled=false;}
+  });
+}
+// One running cart across every deadline (the shared site cart).
+function updateCartBar(){
+  var bar=document.querySelector('[data-foc-cartbar]');if(!bar)return;
+  var lines=preorderCartLines(),count=lines.reduce(function(n,l){return n+Number(l.qty||1);},0),total=lines.reduce(function(n,l){return n+Number(l.price||0)*Number(l.qty||1);},0),weeks=groupPreorderLinesByCycle(lines).length;
+  var key=count+'|'+total+'|'+weeks;if(bar.dataset.key===key)return;bar.dataset.key=key;
+  if(!count){bar.hidden=true;document.body.classList.remove('mp-foc-has-cart');return;}
+  bar.hidden=false;document.body.classList.add('mp-foc-has-cart');
+  bar.innerHTML='<div><b>'+count+' preorder'+(count===1?'':'s')+' · '+esc(money(Math.round(total*100)))+'</b><span>'+(weeks>1?'From '+weeks+' deadlines · you pay each one in turn':'Pay before the deadline to lock them in')+'</span></div><button class="mp-foc-button" type="button" data-cartbar-open>Review &amp; pay →</button>';
+  bar.querySelector('[data-cartbar-open]').addEventListener('click',function(){if(window.WO&&typeof window.WO.openCart==='function')window.WO.openCart();});
 }
 function render(){
   // Rebuilding another week must not move the week the visitor is reading.
   var visibleWeek=Array.from(document.querySelectorAll('[data-foc-week]')).find(function(week){return week.getBoundingClientRect().bottom>150;});
   var anchor=visibleWeek&&{id:visibleWeek.id,top:visibleWeek.getBoundingClientRect().top};
+  var host=document.querySelector('[data-foc-dynamic]');if(!host)return;
   if(!state.cycles||!state.cycles.length){
-    document.querySelector('[data-foc-dynamic]').innerHTML='<div class="mp-foc-empty"><h2>No FOC weeks are open right now.</h2><p>Check back once the next Monday order is imported.</p></div>';
+    host.innerHTML='<div class="mp-foc-empty"><h2>No FOC weeks are open right now.</h2><p>Check back once the next Monday order is imported.</p></div>';
     return;
   }
+  if(!host.querySelector('[data-foc-main]')){host.innerHTML='<div data-foc-top></div><div data-foc-signup>'+signupHtml()+'</div><div data-foc-main></div>';bindSignup(host.querySelector('[data-foc-signup]'));}
+  var groups=deadlineGroups();
   var publishers=unique(state.cycles.flatMap(function(e){return(e.families||[]).map(function(f){return f.publisher;});}));
   var artists=unique(allSkus().map(function(e){return e.sku.coverArtist;}));
   var types=unique(state.cycles.flatMap(function(e){return(e.families||[]).map(function(f){return f.comicType||'Comic';});}));
-  document.querySelector('[data-foc-dynamic]').innerHTML=
-    weekPickerHtml(state.cycles)+
-    '<details class="mp-foc-filter-panel"><summary>Filter covers</summary><section class="mp-foc-controls" aria-label="Filter comic preorders"><input id="mp-foc-search" name="preorder_search" aria-label="Search comic preorders" data-filter="q" type="search" placeholder="Search title, creator, character…" value="'+esc(state.filters.q)+'"><select id="mp-foc-publisher" name="preorder_publisher" aria-label="Filter by publisher" data-filter="publisher"><option value="all">All publishers</option>'+publishers.map(function(v){return'<option'+(state.filters.publisher===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>'+(types.length>1?'<select id="mp-foc-type" name="preorder_type" aria-label="Filter by item type" data-filter="type"><option value="all">All types</option>'+types.map(function(v){return'<option'+(state.filters.type===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>':'')+'<select id="mp-foc-artist" name="preorder_artist" aria-label="Filter by cover artist" data-filter="artist"><option value="all">All cover artists</option>'+artists.map(function(v){return'<option'+(state.filters.artist===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select><select id="mp-foc-kind" name="preorder_kind" aria-label="Filter by cover type" data-filter="kind"><option value="all">All covers</option><option value="standard"'+(state.filters.kind==='standard'?' selected':'')+'>Standard covers</option><option value="foil"'+(state.filters.kind==='foil'?' selected':'')+'>Foil covers</option><option value="first"'+(state.filters.kind==='first'?' selected':'')+'>#1 issues</option><option value="incentive"'+(state.filters.kind==='incentive'?' selected':'')+'>Incentives</option></select><button class="mp-foc-button ghost" data-account>'+(token()?'My preorders':'Sign in')+'</button></section></details>'+
-    state.cycles.map(function(entry,index){return weekSectionHtml(entry,index>0,index);}).join('');
+  host.querySelector('[data-foc-top]').innerHTML=heroHtml(groups)+bigBooksHtml(groups);
+  host.querySelector('[data-foc-main]').innerHTML=
+    '<div class="mp-foc-toolbar">'+weekPickerHtml(groups)+
+    '<details class="mp-foc-filter-panel"><summary>Filter covers</summary><section class="mp-foc-controls" aria-label="Filter comic preorders"><input id="mp-foc-search" name="preorder_search" aria-label="Search comic preorders" data-filter="q" type="search" placeholder="Search title, creator, character…" value="'+esc(state.filters.q)+'"><select id="mp-foc-publisher" name="preorder_publisher" aria-label="Filter by publisher" data-filter="publisher"><option value="all">All publishers</option>'+publishers.map(function(v){return'<option'+(state.filters.publisher===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>'+(types.length>1?'<select id="mp-foc-type" name="preorder_type" aria-label="Filter by item type" data-filter="type"><option value="all">All types</option>'+types.map(function(v){return'<option'+(state.filters.type===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>':'')+'<select id="mp-foc-artist" name="preorder_artist" aria-label="Filter by cover artist" data-filter="artist"><option value="all">All cover artists</option>'+artists.map(function(v){return'<option'+(state.filters.artist===v?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select><select id="mp-foc-kind" name="preorder_kind" aria-label="Filter by cover type" data-filter="kind"><option value="all">All covers</option><option value="standard"'+(state.filters.kind==='standard'?' selected':'')+'>Standard covers</option><option value="foil"'+(state.filters.kind==='foil'?' selected':'')+'>Foil covers</option><option value="first"'+(state.filters.kind==='first'?' selected':'')+'>#1 issues</option><option value="incentive"'+(state.filters.kind==='incentive'?' selected':'')+'>Incentives</option></select><button class="mp-foc-button ghost" data-account>'+(token()?'My preorders':'Sign in')+'</button></section></details></div>'+
+    groups.map(function(group,index){return weekSectionHtml(group,index>0,index);}).join('');
   bind();
+  updateCartBar();
   if(anchor){var replacement=document.getElementById(anchor.id);if(replacement)window.scrollBy({top:replacement.getBoundingClientRect().top-anchor.top,behavior:'instant'});}
   if(state.timer)clearInterval(state.timer);
   state.timer=setInterval(function(){
     document.querySelectorAll('[data-foc-countdown]').forEach(function(node){var cycle=cycleById(node.dataset.cycleId);if(cycle)node.innerHTML=countdownHtml(cycle);});
+    updateCartBar();
   },1000);
 }
-function weekSectionHtml(entry,withSeparator,index){
-  var cycle=entry.cycle,loaded=Array.isArray(entry.families),families=loaded?filteredFamiliesFor(entry):[];
-  var catalog=loaded?'<div class="mp-foc-result-line" data-result-line="'+esc(cycle.id)+'">'+resultLineText(families,cycle)+'</div><div data-foc-families="'+esc(cycle.id)+'">'+familyHtml(families,cycleSellMode(cycle))+'</div>':'<div class="mp-foc-empty mp-foc-cycle-gate"><h2>'+(state.loadingCycles.has(cycle.id)?'Opening this FOC…':entry.error?'Could not open this FOC':'Covers load as you reach them.')+'</h2><p>'+esc(entry.error||'This FOC will open automatically just before it scrolls into view.')+'</p><button class="mp-foc-button ghost" type="button" data-load-cycle="'+esc(cycle.id)+'" '+(state.loadingCycles.has(cycle.id)?'disabled':'')+'>'+(state.loadingCycles.has(cycle.id)?'Loading…':entry.error?'Try again':'Load now')+'</button></div>';
+function groupFamiliesHtml(group){
+  var total=0,html=group.members.filter(function(entry){return Array.isArray(entry.families);}).map(function(entry){var families=filteredFamiliesFor(entry);total+=families.length;return'<div data-foc-families="'+esc(entry.cycle.id)+'">'+familyHtml(families,cycleSellMode(entry.cycle))+'</div>';}).join('');
+  return total?html:'<div class="mp-foc-empty"><h2>No covers match that search.</h2><p>Try clearing a filter.</p></div>';
+}
+function weekSectionHtml(group,withSeparator,index){
+  var cycle=group.cycle,loaded=groupLoaded(group),loading=groupLoading(group),failed=group.members.filter(function(m){return m.error;}).map(function(m){return m.error;})[0]||'';
+  var catalog=loaded?'<div class="mp-foc-result-line" data-result-line="'+esc(cycle.id)+'">'+resultLineText(group)+'</div><div data-foc-group="'+esc(cycle.id)+'">'+groupFamiliesHtml(group)+'</div>':'<div class="mp-foc-empty mp-foc-cycle-gate"><h2>'+(loading?'Opening this deadline…':failed?'Could not open these books':'Covers load as you reach them.')+'</h2><p>'+esc(failed||'These books open automatically just before they scroll into view.')+'</p><button class="mp-foc-button ghost" type="button" data-load-cycle="'+esc(cycle.id)+'" '+(loading?'disabled':'')+'>'+(loading?'Loading…':failed?'Try again':'Load now')+'</button></div>';
   return '<section id="foc-week-'+esc(cycle.id)+'" class="mp-foc-week'+(withSeparator?' mp-foc-week-sep':'')+'" data-foc-week="'+esc(cycle.id)+'" data-week-color="'+(index%4)+'">'+
-    '<div class="mp-foc-deadline"><div><strong>'+(cycle.isOpen?'Orders close '+esc(dateLabel(cycle.customer_cutoff_at,true)):cycle.afterFocOpen?'FOC closed · limited copies left':'This FOC is closed')+'</strong><span>FOC '+esc(dateLabel(cycle.foc_date,false))+(!cycle.isOpen&&cycle.afterFocOpen?' · our order is in -- these are the copies coming that nobody has bought yet · once they’re gone, they’re gone':' · we place the distributor order every Monday · quantities, finishes, and covers are exact')+'</span></div><div class="mp-foc-countdown" data-foc-countdown data-cycle-id="'+esc(cycle.id)+'">'+countdownHtml(cycle)+'</div></div>'+
+    '<div class="mp-foc-deadline"><div><strong>'+(cycle.isOpen?'Order by '+esc(deadlineText(cycle.customer_cutoff_at)):cycle.afterFocOpen?'FOC closed · limited copies left':'This FOC is closed')+'</strong><span>FOC '+esc(dateLabel(cycle.foc_date,false))+(!cycle.isOpen&&cycle.afterFocOpen?' · our order is in -- these are the copies coming that nobody has bought yet · once they’re gone, they’re gone':' · quantities, finishes, and covers are exact')+'</span></div><div class="mp-foc-countdown" data-foc-countdown data-cycle-id="'+esc(cycle.id)+'">'+countdownHtml(cycle)+'</div></div>'+
     catalog+
   '</section>';
 }
-function resultLineText(families,cycle){return'<span>'+families.length+' titles · '+families.reduce(function(n,f){return n+f.variants.length;},0)+' exact covers</span><span>FOC '+esc(dateLabel(cycle.foc_date,false))+'</span>';}
-function familyHtml(families,cycleIsOpen){if(!families.length)return'<div class="mp-foc-empty"><h2>No covers match that search.</h2><p>Try clearing a filter.</p></div>';return families.map(function(family){var badges=(family.isFirstIssue?'<span class="mp-foc-badge hot">Issue #1</span>':'')+(family.isNewSeries?'<span class="mp-foc-badge">New series</span>':'')+(family.variants.some(function(v){return v.isFoil;})?'<span class="mp-foc-badge">Foil</span>':'')+(family.variants.some(function(v){return v.isIncentive;})?'<span class="mp-foc-badge ratio">Incentives</span>':'');return'<article class="mp-foc-family"><header class="mp-foc-family-head"><div><h2>'+esc(family.seriesName||family.title)+(family.issueNumber?' #'+esc(family.issueNumber):'')+'</h2><p>'+esc([family.writer&&'Written by '+family.writer,family.interiorArtist&&'Art by '+family.interiorArtist].filter(Boolean).join(' · '))+'</p><div class="mp-foc-badges">'+badges+'</div></div><div class="mp-foc-family-meta">'+esc(family.publisher)+'<br>On sale '+esc(dateLabel(family.onSaleDate,false))+'<br>'+family.variants.length+' cover'+(family.variants.length===1?'':'s')+'</div></header><div class="mp-foc-variants">'+family.variants.map(function(sku){return coverHtml(family,sku,cycleIsOpen);}).join('')+'</div></article>';}).join('');}
+function resultLineText(group){var families=group.members.filter(function(m){return Array.isArray(m.families);}).flatMap(filteredFamiliesFor);return'<span>'+families.length+' titles · '+families.reduce(function(n,f){return n+f.variants.length;},0)+' exact covers</span><span>FOC '+esc(dateLabel(group.cycle.foc_date,false))+'</span>';}
+function familyHtml(families,cycleIsOpen){if(!families.length)return'';return families.map(function(family){
+  var badges=(isNumberOne(family)?'<span class="mp-foc-badge hot">Issue #1</span>':'')+(family.isNewSeries?'<span class="mp-foc-badge">New series</span>':'')+(family.variants.some(function(v){return v.isFoil;})?'<span class="mp-foc-badge">Foil</span>':'')+(family.variants.some(function(v){return v.isIncentive;})?'<span class="mp-foc-badge ratio">Incentives</span>':'');
+  var article=articleFor(family),series=family.seriesName||family.title;
+  // Pull list sign-up right on every #1 (store, 2026-12-13).
+  var links=(isNumberOne(family)?'<a class="mp-foc-subscribe" href="/preorders/pull-list?series='+encodeURIComponent(series)+'">+ Subscribe to this series</a>':'')+(article?'<a class="mp-foc-article-link" href="/articles/'+esc(article.slug)+'">Read about it →</a>':'');
+  var many=family.variants.length>1;
+  return'<article class="mp-foc-family" id="fam-'+esc(family.id)+'"><header class="mp-foc-family-head"><div><h2>'+esc(titleForFamily(family))+'</h2><p>'+esc([family.writer&&'Written by '+family.writer,family.interiorArtist&&'Art by '+family.interiorArtist].filter(Boolean).join(' · '))+'</p><div class="mp-foc-badges">'+badges+'</div>'+(links?'<div class="mp-foc-family-links">'+links+'</div>':'')+'</div><div class="mp-foc-family-meta">'+esc(family.publisher)+'<br>On sale '+esc(dateLabel(family.onSaleDate,false))+'<br>'+family.variants.length+' cover'+(many?'s':'')+(many?'<span class="mp-foc-swipe"> · swipe →</span>':'')+'</div></header><div class="mp-foc-variants'+(many?'':' single')+'">'+family.variants.map(function(sku){return coverHtml(family,sku,cycleIsOpen);}).join('')+'</div></article>';
+}).join('');}
 function coverHtml(family,sku,cycleIsOpen){
   var image=sku.coverImageUrl?'<img loading="lazy" decoding="async" src="'+esc(sku.coverImageUrl)+'" alt="'+esc((family.seriesName||family.title)+' '+sku.variantLabel)+'">':'<span>No cover image yet</span>';
   var ratio=sku.isIncentive?'<div class="mp-foc-ratio">'+esc(sku.orderRequirement||('1:'+sku.ratioThreshold+' incentive'))+'<div class="mp-foc-progress"><i style="width:'+Math.min(100,100*Number(sku.qualification&&sku.qualification.total||0)/Math.max(1,Number(sku.ratioThreshold||1)))+'%"></i></div>'+(sku.waitlistOnly?'Request list only · no charge':'Secured copies available')+'</div>':'';
@@ -230,7 +295,9 @@ function coverHtml(family,sku,cycleIsOpen){
   var price=copy?money(copy.cents)+' · in our shop':sku.waitlistOnly?(sku.priceRequired?'Price confirmed if secured':money(sku.priceCents)+' if secured'):(sku.priceRequired?'Price coming soon':money(sku.priceCents));
   var actionAttr=sku.waitlistOnly?'data-waitlist="'+esc(sku.id)+'"':(sku.canPreorder?'data-add="'+esc(sku.id)+'"':'');
   var disabled=!cycleIsOpen||(!sku.waitlistOnly&&!sku.canPreorder);
-  return'<section class="mp-foc-cover" data-sku-card="'+esc(sku.id)+'"><button class="mp-foc-cover-image" data-lightbox="'+esc(sku.id)+'" aria-label="Enlarge cover">'+image+'</button><h3><a href="'+esc(shareUrlFor(sku.id))+'">'+esc(sku.variantLabel||'Cover A')+'</a></h3><div class="mp-foc-badges">'+(sku.isFoil?'<span class="mp-foc-badge">Foil</span>':'')+(sku.isIncentive?'<span class="mp-foc-badge ratio">'+esc(sku.orderRequirement||'Incentive')+'</span>':'')+'</div><div class="artist">'+esc(sku.coverArtist?'Cover by '+sku.coverArtist:'Cover artist not listed')+'</div><div class="price '+(sku.priceRequired||sku.waitlistOnly?'request':'')+'">'+price+'</div><div class="release">UPC '+esc(sku.upc)+'<br>Releases '+esc(dateLabel(sku.onSaleDate,false))+'</div>'+(after&&sku.afterFoc?'<div class="mp-foc-left'+(afterLeft?'':' out')+'">'+(afterLeft?(afterLeft===1?'Last copy left':afterLeft+' copies left'):'Every copy is spoken for')+'</div>':'')+ratio+(copy?'<div class="actions"><a class="mp-foc-button" href="'+esc(copy.href)+'">Buy now or make an offer →</a></div>':'')+'<div class="actions"'+(copy?' hidden':'')+'><button class="mp-foc-button" '+actionAttr+' '+(disabled?'disabled':'')+'>'+action+'</button><input class="mp-foc-qty" name="preorder_quantity" data-qty="'+esc(sku.id)+'" type="number" value="1" min="1" max="'+(after&&afterLeft?Math.min(50,afterLeft):50)+'" aria-label="Quantity for '+esc((family.seriesName||family.title)+' '+sku.variantLabel)+'" '+(disabled&&!sku.waitlistOnly||(!sku.waitlistOnly&&!sku.canPreorder)?'disabled':'')+'></div><button type="button" class="mp-foc-button ghost" data-cover-share="'+esc(sku.id)+'" aria-label="Share '+esc(titleForFamily(family)+' '+(sku.variantLabel||'Cover A'))+'">Share this cover</button></section>';
+  var qtyOff=disabled&&!sku.waitlistOnly||(!sku.waitlistOnly&&!sku.canPreorder);
+  var label=esc((family.seriesName||family.title)+' '+sku.variantLabel);
+  return'<section class="mp-foc-cover" data-sku-card="'+esc(sku.id)+'"><button class="mp-foc-cover-image" data-lightbox="'+esc(sku.id)+'" aria-label="See details for '+label+'">'+image+'</button><h3><a href="'+esc(shareUrlFor(sku.id))+'">'+esc(sku.variantLabel||'Cover A')+'</a></h3><div class="mp-foc-badges">'+(sku.isFoil?'<span class="mp-foc-badge">Foil</span>':'')+(sku.isIncentive?'<span class="mp-foc-badge ratio">'+esc(sku.orderRequirement||'Incentive')+'</span>':'')+'</div><div class="artist">'+esc(sku.coverArtist?'Cover by '+sku.coverArtist:'Cover artist not listed')+'</div><div class="price '+(sku.priceRequired||sku.waitlistOnly?'request':'')+'">'+price+'</div>'+(after&&sku.afterFoc?'<div class="mp-foc-left'+(afterLeft?'':' out')+'">'+(afterLeft?(afterLeft===1?'Last copy left':afterLeft+' copies left'):'Every copy is spoken for')+'</div>':'')+ratio+(copy?'<div class="actions"><a class="mp-foc-button" href="'+esc(copy.href)+'">Buy now or make an offer →</a></div>':'')+'<div class="actions"'+(copy?' hidden':'')+'><div class="mp-foc-stepper"><button type="button" data-step="-1" data-step-for="'+esc(sku.id)+'" aria-label="One fewer" '+(qtyOff?'disabled':'')+'>−</button><input class="mp-foc-qty" name="preorder_quantity" data-qty="'+esc(sku.id)+'" type="number" inputmode="numeric" value="1" min="1" max="'+(after&&afterLeft?Math.min(50,afterLeft):50)+'" aria-label="Quantity for '+label+'" '+(qtyOff?'disabled':'')+'><button type="button" data-step="1" data-step-for="'+esc(sku.id)+'" aria-label="One more" '+(qtyOff?'disabled':'')+'>+</button></div><button class="mp-foc-button" '+actionAttr+' '+(disabled?'disabled':'')+'>'+action+'</button></div><button type="button" class="mp-foc-share" data-cover-share="'+esc(sku.id)+'" aria-label="Share '+esc(titleForFamily(family)+' '+(sku.variantLabel||'Cover A'))+'">Share this cover</button></section>';
 }
 
 function handleDeepLink(){if(state.deepLinkHandled)return;var params=new URLSearchParams(location.search),skuId=params.get('sku');if(!skuId)return;var match=findSku(skuId);if(!match)return;state.deepLinkHandled=true;state.filters.q=match.sku.upc||match.family.title;render();var card=document.querySelector('[data-sku-card="'+CSS.escape(skuId)+'"]');if(card)card.scrollIntoView({behavior:'smooth',block:'center'});if(params.get('add')==='1'&&match.sku.canPreorder){addPreorderLine(skuId,1);}else if(params.get('request')==='1'||match.sku.waitlistOnly){requestWaitlist(skuId,1);}else{openSkuDetail(skuId);}}
@@ -244,6 +311,11 @@ function bind(){
     loadCycleCatalog(week.dataset.focWeek);
   });
 
+  document.querySelectorAll('[data-jump]').forEach(function(link){link.addEventListener('click',function(event){
+    var target=document.getElementById(link.getAttribute('href').slice(1));if(!target)return;
+    event.preventDefault();target.scrollIntoView({behavior:'smooth',block:'start'});
+    var week=target.closest('[data-foc-week]');if(week)loadCycleCatalog(week.dataset.focWeek);
+  });});
   document.querySelectorAll('.mp-foc-week-nav a').forEach(function(link){link.addEventListener('click',function(event){
     event.preventDefault();
     var id=link.getAttribute('href').slice(1),week=document.getElementById(id);
@@ -254,11 +326,10 @@ function bind(){
   });});
   document.querySelectorAll('[data-filter]').forEach(function(control){control.addEventListener(control.tagName==='INPUT'?'input':'change',function(){
     state.filters[control.dataset.filter]=control.value;
-    state.cycles.forEach(function(entry){
-      if(!Array.isArray(entry.families))return;
-      var families=filteredFamiliesFor(entry);
-      var host=document.querySelector('[data-foc-families="'+entry.cycle.id+'"]');if(host)host.innerHTML=familyHtml(families,cycleSellMode(entry.cycle));
-      var line=document.querySelector('[data-result-line="'+entry.cycle.id+'"]');if(line)line.innerHTML=resultLineText(families,entry.cycle);
+    deadlineGroups().forEach(function(group){
+      if(!groupLoaded(group))return;
+      var host=document.querySelector('[data-foc-group="'+group.cycle.id+'"]');if(host)host.innerHTML=groupFamiliesHtml(group);
+      var line=document.querySelector('[data-result-line="'+group.cycle.id+'"]');if(line)line.innerHTML=resultLineText(group);
     });
     bindDynamic();
   });});
@@ -286,11 +357,13 @@ function addPreorderLine(skuId,qty,sourceEl){
   // drawer -- someone picking exact covers is almost always about to add
   // another, and popping the drawer here would cut that off every time.
   if(window.WO&&typeof window.WO.playAddToCartFlourish==='function')window.WO.playAddToCartFlourish(sourceEl);
+  updateCartBar();
 }
 function bindDynamic(){
   document.querySelectorAll('[data-load-cycle]').forEach(function(button){button.addEventListener('click',function(){loadCycleCatalog(button.dataset.loadCycle);});});
   bindCycleLazyLoading();
   document.querySelectorAll('[data-add]').forEach(function(button){button.addEventListener('click',function(){var input=document.querySelector('[data-qty="'+button.dataset.add+'"]');addPreorderLine(button.dataset.add,Number(input&&input.value||1),button);button.textContent='Saved ✓';setTimeout(function(){button.textContent='Preorder this cover';},900);});});
+  document.querySelectorAll('[data-step]').forEach(function(button){button.addEventListener('click',function(){var input=document.querySelector('[data-qty="'+button.dataset.stepFor+'"]');if(!input)return;var max=Number(input.max||50);input.value=String(Math.max(1,Math.min(max,Number(input.value||1)+Number(button.dataset.step))));});});
   document.querySelectorAll('[data-waitlist]').forEach(function(button){button.addEventListener('click',function(){requestWaitlist(button.dataset.waitlist,Number(document.querySelector('[data-qty="'+button.dataset.waitlist+'"]')?.value||1));});});
   document.querySelectorAll('[data-cover-share]').forEach(function(button){button.addEventListener('click',function(){var match=allSkus().find(function(m){return m.sku.id===button.dataset.coverShare;});if(match)shareSku(match.family,match.sku,button);});});
   document.querySelectorAll('[data-lightbox]').forEach(function(button){button.addEventListener('click',function(){openSkuDetail(button.dataset.lightbox);});});
