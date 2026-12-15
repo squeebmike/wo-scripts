@@ -45,8 +45,17 @@ function mount(){
         if(!result.ok){setStatus(result.data&&result.data.error||'Something went wrong. Try again.','error');return;}
         emailInput.value='';
         setStatus(result.data.alreadySubscribed?"You're already on the list — thanks!":"You're in! We'll email you the moment there's news.",'success');
+        showPullList();
       })
       .catch(function(){busy=false;button.textContent=original;setStatus('Could not reach the server. Try again in a moment.','error');});
+  }
+  // FAN CLUB + PULL LIST (store, 2026-12-15): after joining, one tap puts ShatterKid or Bone Grice on the comic pull
+  // list, so every new issue is held for them at the shop.
+  function showPullList(){
+    if(card.querySelector('.mp-fanclub-pull'))return;
+    var box=document.createElement('div');box.className='mp-fanclub-pull';
+    box.innerHTML='<p>Want every new issue held for you? Add it to your pull list:</p><a href="/preorders/pull-list?series=ShatterKid">+ ShatterKid</a> <a href="/preorders/pull-list?series=Bone%20Grice">+ Bone Grice</a>';
+    statusEl.after(box);
   }
   button.addEventListener('click',submit);
   emailInput.addEventListener('keydown',function(event){if(event.key==='Enter')submit(event);});
