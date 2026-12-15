@@ -557,3 +557,5 @@ body.mp-chat-enabled #mp-floating-cart { bottom: calc(max(18px, env(safe-area-in
  #navbarID .navbar6_menu[data-mp-menu-open]{display:block!important;position:fixed!important;inset:var(--nav-height,78px) 0 0!important;width:100%!important;height:calc(100dvh - var(--nav-height,78px))!important;max-height:none!important;overflow:auto!important;padding:0!important;background:var(--wo-bg,#17111f)!important;transform:none!important;z-index:10000!important}
  body.mp-mobile-nav-open #navbarID{transform:none!important}
 }
+.mp-page-fan-club .mp-fanclub-pull { margin-top: 10px; font-size: 14px; }
+.mp-page-fan-club .mp-fanclub-pull a { display: inline-block; margin: 4px 8px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid currentColor; text-decoration: none; font-weight: 700; }
