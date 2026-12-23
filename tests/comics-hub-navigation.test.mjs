@@ -3,14 +3,13 @@ import fs from 'node:fs';
 
 const ui = fs.readFileSync('wo-ui.js', 'utf8');
 
-// --- Sitewide nav: polishNavigation() rebuilds the Cool Stuff menu from
-// COOL_LINKS on every page load (wiping whatever the Designer has), so a
-// comics destination missing from this array is missing from the live nav.
-const cool = ui.match(/var COOL_LINKS=\[[\s\S]*?\];/);
-assert.ok(cool, 'COOL_LINKS must exist');
-for (const href of ['/comic-new-releases-the-mana-pocket', '/preorders', '/books']) {
-  assert.ok(cool[0].includes(`href:'${href}'`), `Cool Stuff nav must link to ${href}`);
+// Desktop and phone consume the same destination groups.
+const cool = ui.match(/var groups=\[[\s\S]*?\n  \];/);
+assert.ok(cool, 'shared navigation groups must exist');
+for (const href of ['/comic-new-releases-the-mana-pocket', '/preorders', '/books', '/bcw', '/shawnwarnerart', '/pocket-guides/basketball', '/shipping-and-returns']) {
+  assert.ok(cool[0].includes("['"+href+"',"), `navigation must link to ${href}`);
 }
+assert.equal((cool[0].match(/label:/g)||[]).length,4);
 
 // --- Shared comics sub-nav: all four comics destinations, on all four pages.
 const hub = ui.match(/var COMICS_HUB_LINKS=\[[\s\S]*?\];/);
@@ -59,8 +58,8 @@ assert.match(shopPreorders, /inventoryGrid=controls&&host\.querySelector\('\.wo-
 assert.doesNotMatch(shopPreorders, /inventoryGrid=controls&&controls\.nextElementSibling/);
 console.log('Shop comics sub-nav placement checks passed');
 
-assert.ok(ui.includes("label:'Pocket Guides'"));
-for(const href of ['/pocket-guides/mtg','/pocket-guides/pokemon','/pocket-guides/baseball','/pocket-guides/football','/pocket-guides/secret-lair'])assert.ok(cool[0].includes("href:'"+href+"'"));
+assert.ok(ui.includes("label:'Guides & Tools'"));
+for(const href of ['/pocket-guides/mtg','/pocket-guides/pokemon','/pocket-guides/baseball','/pocket-guides/football','/pocket-guides/secret-lair'])assert.ok(cool[0].includes("['"+href+"',"));
 assert.ok(ui.includes("menu.toggleAttribute('data-mp-menu-open',open)"));
 assert.ok(ui.includes("menuButton.setAttribute('aria-expanded',String(open))"));
 console.log('Collector topic navigation and independent accessible mobile drawer state passed');

@@ -319,6 +319,7 @@ function buildBroadcastStage(hero){
   if(existing){
     var existingMedia=existing.querySelector('.mp-broadcast-media');
     if(existingMedia&&!existingMedia.contains(backdrop))existingMedia.insertBefore(backdrop,existingMedia.firstChild);
+    hero.after(existing);renderBroadcast(existing,{live:false,events:[]});
     return existing;
   }
   var stage=el('section','mp-broadcast mp-broadcast--offair');stage.id='pocket-live';
@@ -327,11 +328,11 @@ function buildBroadcastStage(hero){
   var shade=el('div','mp-broadcast-shade');media.appendChild(shade);
   var shell=el('div','mp-shell mp-broadcast-shell');
   var copy=el('div','mp-broadcast-copy');
-  copy.appendChild(el('span','mp-live-status','Off air · The lights are out'));
-  copy.appendChild(el('h2','mp-broadcast-title','The shop is dark. For now.'));
-  copy.appendChild(el('p','mp-broadcast-text','When The Mana Pocket goes live, the show takes over this spot. Until then, the good stuff is waiting below.'));
-  var actions=el('div','mp-actions');actions.appendChild(link('See the schedule ↓','#pocket-calendar','mp-button'));actions.appendChild(link('Follow on Whatnot','https://www.whatnot.com/user/themanapocket/shows','mp-button mp-button--ghost'));
-  copy.appendChild(actions);shell.appendChild(copy);stage.appendChild(media);stage.appendChild(shell);hero.before(stage);
+  copy.appendChild(el('span','mp-live-status','Stream offline · Shop online anytime'));
+  copy.appendChild(el('h2','mp-broadcast-title','The Pocket is open.'));
+  copy.appendChild(el('p','mp-broadcast-text','Shop cards, comics and collectibles anytime. Catch the next live show below.'));
+  var actions=el('div','mp-actions');actions.appendChild(link('Shop now →','/shop','mp-button'));actions.appendChild(link('See the schedule ↓','#pocket-calendar','mp-button mp-button--ghost'));actions.appendChild(link('Follow on Whatnot','https://www.whatnot.com/user/themanapocket/shows','mp-button mp-button--ghost'));
+  copy.appendChild(actions);shell.appendChild(copy);stage.appendChild(media);stage.appendChild(shell);hero.after(stage);
   return stage;
 }
 
@@ -342,10 +343,11 @@ function renderBroadcast(stage,data){
   var live=Boolean(data&&data.live);
   var hasPlayer=Boolean(data&&data.embedUrl);
   var inPerson=Boolean(active&&!isOnlineEvent(active));
+  var hero=document.querySelector('.woh-hero');if(hero&&hero.parentNode===stage.parentNode){if(live||inPerson)hero.before(stage);else hero.after(stage);}
+  stage.classList.toggle('mp-broadcast--shop-first',!live&&!inPerson);
   stage.classList.toggle('mp-broadcast--live',live);stage.classList.toggle('mp-broadcast--player',hasPlayer);stage.classList.toggle('mp-broadcast--inperson',inPerson);stage.classList.toggle('mp-broadcast--offair',!live&&!inPerson);
   stage.classList.toggle('mp-broadcast--portrait',hasPlayer&&data.videoOrientation==='portrait');stage.classList.toggle('mp-broadcast--landscape',hasPlayer&&data.videoOrientation!=='portrait');
   var shell=stage.querySelector('.mp-broadcast-shell');if(!shell)return;
-  if(!live&&!inPerson&&!hasPlayer&&stage.hasAttribute('data-mp-prerendered'))return;
   shell.innerHTML='';
   function streamViewer(){
     var viewer=el('div','mp-live-viewer mp-live-viewer--'+data.videoOrientation);
@@ -410,9 +412,9 @@ function renderBroadcast(stage,data){
     eventActions.appendChild(link('See the full schedule ↓','#pocket-calendar','mp-button mp-button--ghost'));
     eventCopy.appendChild(eventActions);shell.appendChild(eventCopy);
   }else{
-    var copy=el('div','mp-broadcast-copy');copy.appendChild(el('span','mp-live-status','Off air · The lights are out'));
-    copy.appendChild(el('h2','mp-broadcast-title','The shop is dark. For now.'));
-    copy.appendChild(el('p','mp-broadcast-text','Here is the next place to find us—in person or online.'));
+    var copy=el('div','mp-broadcast-copy');copy.appendChild(el('span','mp-live-status','Stream offline · Shop online anytime'));
+    copy.appendChild(el('h2','mp-broadcast-title','The Pocket is open.'));
+    copy.appendChild(el('p','mp-broadcast-text','The stream is offline. The online shop is open—browse the latest arrivals or catch our next show.'));
     var nextShows=el('div','mp-next-shows');
     function nextShowRow(labelText,event,emptyText){
       var row=el('div','mp-next-show');
@@ -428,7 +430,7 @@ function renderBroadcast(stage,data){
     nextShows.appendChild(nextShowRow('Next in person',nextInPerson,'No in-person date is scheduled yet.'));
     nextShows.appendChild(nextShowRow('Next online show',nextLive,'No online show is scheduled yet.'));
     copy.appendChild(nextShows);
-    var actions=el('div','mp-actions');actions.appendChild(link('See the schedule ↓','#pocket-calendar','mp-button'));actions.appendChild(link('Follow on Whatnot',nextLive&&(nextLive.href||nextLive.url)||'https://www.whatnot.com/user/themanapocket/shows','mp-button mp-button--ghost'));copy.appendChild(actions);shell.appendChild(copy);
+    var actions=el('div','mp-actions');actions.appendChild(link('Shop now →','/shop','mp-button'));actions.appendChild(link('See the schedule ↓','#pocket-calendar','mp-button mp-button--ghost'));actions.appendChild(link('Follow on Whatnot',nextLive&&(nextLive.href||nextLive.url)||'https://www.whatnot.com/user/themanapocket/shows','mp-button mp-button--ghost'));copy.appendChild(actions);shell.appendChild(copy);
   }
 }
 

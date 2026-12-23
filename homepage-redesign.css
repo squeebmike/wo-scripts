@@ -25,21 +25,20 @@
    that builds the replacement layout, so there is no visible intermediate
    state and no full-viewport layout shift. */
 html.mp-home-boot body:not(.mp-home-redesign) {
-  background: #10121a;
+  background: var(--wo-bg,#171022);
   min-height: 100svh;
 }
 
-/* Style Webflow's server-rendered broadcast shell before hydration. These
-   fixed values intentionally mirror the final stage without depending on
-   theme variables that are installed a moment later by wo-ui.js. */
-html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered]{align-items:flex-end;color:#f7f3ea;display:flex;min-height:calc(100svh - var(--nav-height,72px));padding:42px clamp(16px,6vw,76px);position:relative;z-index:1}
+/* Style Webflow's server-rendered broadcast shell before hydration. Theme tokens
+   retain the selected palette through first paint and hydration. */
+html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered]{align-items:flex-end;color:var(--wo-text,#f3e6f9);display:flex;min-height:calc(100svh - var(--nav-height,72px));padding:42px clamp(16px,6vw,76px);position:relative;z-index:1}
 html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered]>div:first-child{display:none}
 html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered]>div:last-child{max-width:760px}
-html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] span{color:#d7b5ee;font:900 11px/1.2 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
+html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] span{color:var(--wo-button,#d7b5ee);font:900 11px/1.2 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase}
 html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] h2{color:inherit;font:950 clamp(38px,10vw,76px)/.94 system-ui,sans-serif;letter-spacing:-.045em;margin:16px 0 0;max-width:760px;text-transform:uppercase}
 html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] p{color:inherit;font:17px/1.45 Georgia,serif;margin:18px 0 0;max-width:620px}
-html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] a{background:#d7b5ee;border:2px solid #d7b5ee;border-radius:999px;color:#211429;display:inline-flex;font:900 12px/1 ui-monospace,monospace;margin:22px 8px 0 0;min-height:48px;padding:15px 20px;text-decoration:none;text-transform:uppercase}
-html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] a+a{background:rgba(23,16,34,.48);border-color:#fff;color:#fff}
+html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] a{background:var(--wo-button,#d7b5ee);border:2px solid var(--wo-button,#d7b5ee);border-radius:999px;color:var(--wo-on-button,#211429);display:inline-flex;font:900 12px/1 ui-monospace,monospace;margin:22px 8px 0 0;min-height:48px;padding:15px 20px;text-decoration:none;text-transform:uppercase}
+html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] a+a{background:var(--wo-surface,#271b35);border-color:var(--wo-text,#f3e6f9);color:var(--wo-text,#f3e6f9)}
 @media(max-width:640px){html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered]{min-height:max(560px,72svh);padding:32px 16px}html.mp-home-boot body:not(.mp-home-redesign) [data-mp-prerendered] a{display:flex;justify-content:center;margin-right:0;width:100%}}
 
 html.mp-home-boot body:not(.mp-home-redesign) .page-content,
@@ -259,8 +258,8 @@ html.mp-home-boot body:not(.mp-home-redesign) .footer {
   border-color: var(--mp-panel);
   color: var(--mp-copy) !important;
 }
-.mp-broadcast .mp-button{background:#d7b5ee;border-color:#d7b5ee;color:#211429!important}
-.mp-broadcast .mp-button--ghost{background:color-mix(in srgb,var(--mp-hero) 50%,transparent);border-color:#fff;color:#fff!important}
+.mp-broadcast .mp-button{background:var(--mp-action);border-color:var(--mp-action);color:var(--mp-action-copy)!important}
+.mp-broadcast .mp-button--ghost{background:color-mix(in srgb,var(--mp-hero) 50%,transparent);border-color:var(--mp-hero-copy);color:var(--mp-hero-copy)!important}
 
 .mp-hero-art {
   aspect-ratio: 1.04;
@@ -864,3 +863,9 @@ html.mp-home-boot body:not(.mp-home-redesign) .footer {
     transition-duration: .01ms !important;
   }
 }
+
+/* The shop remains open while the stream is offline. */
+.mp-broadcast--shop-first{min-height:0!important}
+.mp-broadcast--shop-first .mp-broadcast-shell{min-height:0!important;padding-block:36px}
+.mp-broadcast--shop-first .mp-broadcast-title{font-size:clamp(30px,5vw,52px)}
+.mp-broadcast--shop-first .mp-next-shows{margin-block:18px}

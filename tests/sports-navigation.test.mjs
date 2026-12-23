@@ -10,7 +10,7 @@ assert.ok(configStart>=0&&configEnd>configStart,'homepage category configuration
 const config=home.slice(configStart,configEnd);
 assert.equal((config.match(/slug:'sports-cards'/g)||[]).length,1,'the homepage must show Sports exactly once');
 assert.match(config,/{slug:'supplies',label:'Supplies'/,'the sixth homepage aisle must remain Supplies');
-assert.match(ui,/sports:NAV_ART\.sports|image:NAV_ART\.sports/,'the Shop navigation must use sports-card artwork instead of supplies artwork');
-assert.match(ui,/if\(\/sport\|baseball\|basketball\|football\|hockey\|soccer\|topps\|panini\|bowman\//,'live Sports inventory must classify into the Sports navigation tile');
+assert.match(ui,/\['\/category\/sports-cards','Sports cards'\]/,'Sports retains a direct shopping destination');
+assert.match(ui,/\['\/pocket-guides\/basketball','Basketball'\]/,'Basketball guides remain discoverable');
 
 console.log('Homepage category and Sports navigation checks passed.');

@@ -559,3 +559,6 @@ body.mp-chat-enabled #mp-floating-cart { bottom: calc(max(18px, env(safe-area-in
 }
 .mp-page-fan-club .mp-fanclub-pull { margin-top: 10px; font-size: 14px; }
 .mp-page-fan-club .mp-fanclub-pull a { display: inline-block; margin: 4px 8px 0 0; padding: 8px 12px; border-radius: 8px; border: 1px solid currentColor; text-decoration: none; font-weight: 700; }
+
+/* Open menus and mobile purchase bars own their interaction space. */
+@media(max-width:991px){body.mp-mobile-nav-open #byterider-site,body.mp-mobile-nav-open #mp-chat-launcher,body.mp-mobile-nav-open #mp-floating-cart{visibility:hidden!important;pointer-events:none!important}}
