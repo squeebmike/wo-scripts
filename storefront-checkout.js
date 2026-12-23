@@ -18,6 +18,7 @@ var previousOverflow='';
 // carrier rate, unlike the regular cart's single auto-computed fee).
 var mode='regular';
 var preorderCtx=null;
+var resumeCtx=null;
 // 'offer' mode: one shop item, the customer's own price. The card is only
 // held (authorized) -- the store sees the offer and the card is charged
 // only if the store accepts it. A declined or expired offer is released.
@@ -350,6 +351,11 @@ async function openExistingPreorderPayment(data,onDone){
   var modal=node();modal.innerHTML=panel();bind(modal);quote={cents:null,loading:false,error:'',label:''};paymentRuntime=null;showModal(modal);
   try{await mountPayment(data);}catch(error){modal.querySelector('#mp-sfc-content').innerHTML='<div class="mp-sfc-status error">'+esc(error.message)+'</div><button class="mp-sfc-button" type="button" data-done>Close</button>';modal.querySelector('[data-done]').addEventListener('click',close);}
 }
+async function openExistingStorefrontPayment(data,onDone){
+  mode='resume';preorderCtx=null;offerCtx=null;resumeCtx={onDone:onDone};
+  var modal=node();modal.innerHTML=panel();bind(modal);paymentRuntime=null;showModal(modal);
+  try{await mountPayment(data);paymentRuntime.analytics=data.analytics||{currency:'USD',items:[]};trackCheckoutEvent('begin_checkout',paymentRuntime.analytics);}catch(error){modal.querySelector('#mp-sfc-content').innerHTML='<div class="mp-sfc-status error">'+esc(error.message)+'</div>';}
+}
 function showModal(modal){
   if(!modal.classList.contains('is-open')){returnFocus=document.activeElement;previousOverflow=document.body.style.overflow;}
   modal.classList.add('is-open');document.body.style.overflow='hidden';
@@ -365,6 +371,7 @@ function showModal(modal){
 }
 function close(){
   var modal=node();if(!modal.classList.contains('is-open'))return;
+  if(mode!=='offer'&&!(paymentRuntime&&paymentRuntime.completed))trackCheckoutEvent('checkout_exit',{checkout_kind:mode,stage:paymentRuntime?'payment':'details'});
   clearTimeout(quoteTimer);modal.classList.remove('is-open');document.body.style.overflow=previousOverflow;mode='regular';preorderCtx=null;offerCtx=null;
   window.removeEventListener('popstate',close);
   if(returnFocus&&returnFocus.isConnected)returnFocus.focus();returnFocus=null;
@@ -404,15 +411,17 @@ async function checkout(){
       data=await api('/public/storefront/checkout',{method:'POST',headers:shopHeaders,body:JSON.stringify(shopBody)});
       if(offer)offerCtx.offerId=data.offerId||'';
     }
+    if(!offer)trackCheckoutEvent('add_shipping_info',Object.assign({},checkoutEventData(),{shipping_tier:method}));
     await mountPayment(data);
-  }catch(error){setStatus(error.message,true);button.disabled=false;button.textContent='Try secure checkout again';}
+  }catch(error){trackCheckoutEvent('checkout_error',{checkout_kind:mode,stage:'setup'});setStatus(error.message,true);button.disabled=false;button.textContent='Try secure checkout again';}
 }
-async function mountPayment(data){var Stripe=await loadStripe();if(!Stripe)throw new Error('The secure payment form could not load.');var client=Stripe(data.publishableKey);var elements=client.elements({clientSecret:data.clientSecret,appearance:{theme:'night',variables:{colorPrimary:getComputedStyle(document.documentElement).getPropertyValue('--wo-accent').trim()||'#8bd450',borderRadius:'10px'}}});var content=node().querySelector('#mp-sfc-content');var shippingCents=data.shippingFeeCents||data.shippingCents;content.innerHTML='<div class="mp-sfc-summary"><div class="mp-sfc-row total"><span>'+(data.pointsRedeemed?'Card total':'Final total')+'</span><strong>'+money(data.amountCents)+'</strong></div>'+(data.pointsRedeemed?'<div class="mp-sfc-row"><span>Points applied ('+pointsLabel(data.pointsRedeemed)+')</span><span>−'+money(data.pointsRedeemed)+'</span></div>':'')+(shippingCents?'<div class="mp-sfc-row"><span>Live shipping</span><span>'+money(shippingCents)+'</span></div>':'<div class="mp-sfc-row"><span>Local pickup</span><span>FREE</span></div>')+'</div><div id="mp-sfc-payment"></div><div class="mp-sfc-status" data-pay-status aria-live="polite"></div><button class="mp-sfc-button" type="button" data-pay>Pay '+money(data.amountCents)+'</button><p class="mp-sfc-note">Secure payment powered by Stripe.</p>';elements.create('payment',{layout:'tabs'}).mount('#mp-sfc-payment');paymentRuntime={client:client,elements:elements,confirmation:data.confirmationNumber||data.orderNumber,analytics:checkoutEventData(),amountCents:data.amountCents,shippingCents:shippingCents||0};if(mode==='offer'){var payButton=content.querySelector('[data-pay]');payButton.textContent='Send offer · hold '+money(data.amountCents);var payNote=content.querySelector('.mp-sfc-note');if(payNote)payNote.textContent='Your card is held, not charged, until the shop accepts. Secure payment powered by Stripe.';}content.querySelector('[data-pay]').addEventListener('click',confirmPayment);}
+async function mountPayment(data){var Stripe=await loadStripe();if(!Stripe)throw new Error('The secure payment form could not load.');var client=Stripe(data.publishableKey);var elements=client.elements({clientSecret:data.clientSecret,appearance:{theme:'night',variables:{colorPrimary:getComputedStyle(document.documentElement).getPropertyValue('--wo-accent').trim()||'#8bd450',borderRadius:'10px'}}});var content=node().querySelector('#mp-sfc-content');var shippingCents=data.shippingFeeCents||data.shippingCents;content.innerHTML='<div class="mp-sfc-summary"><div class="mp-sfc-row total"><span>'+(data.pointsRedeemed?'Card total':'Final total')+'</span><strong>'+money(data.amountCents)+'</strong></div>'+(data.pointsRedeemed?'<div class="mp-sfc-row"><span>Points applied ('+pointsLabel(data.pointsRedeemed)+')</span><span>−'+money(data.pointsRedeemed)+'</span></div>':'')+(mode==='resume'&&data.fulfillmentMethod==='shipping'?'<div class="mp-sfc-row"><span>Order shipping</span><span>'+money(shippingCents||0)+'</span></div>':shippingCents?'<div class="mp-sfc-row"><span>Live shipping</span><span>'+money(shippingCents)+'</span></div>':'<div class="mp-sfc-row"><span>Local pickup</span><span>FREE</span></div>')+'</div><div id="mp-sfc-payment"></div><div class="mp-sfc-status" data-pay-status aria-live="polite"></div><button class="mp-sfc-button" type="button" data-pay>Pay '+money(data.amountCents)+'</button><p class="mp-sfc-note">Secure payment powered by Stripe.</p>';elements.create('payment',{layout:'tabs'}).mount('#mp-sfc-payment');paymentRuntime={client:client,elements:elements,confirmation:data.confirmationNumber||data.orderNumber,analytics:checkoutEventData(),amountCents:data.amountCents,shippingCents:shippingCents||0};if(mode==='offer'){var payButton=content.querySelector('[data-pay]');payButton.textContent='Send offer · hold '+money(data.amountCents);var payNote=content.querySelector('.mp-sfc-note');if(payNote)payNote.textContent='Your card is held, not charged, until the shop accepts. Secure payment powered by Stripe.';}content.querySelector('[data-pay]').addEventListener('click',confirmPayment);}
 async function confirmPayment(){
   if(!paymentRuntime)return;
   var button=node().querySelector('[data-pay]'),out=node().querySelector('[data-pay-status]');
   button.disabled=true;button.textContent='Processing payment…';out.textContent='';
   try{
+    if(mode!=='offer'&&!paymentRuntime.paymentInfoTracked){trackCheckoutEvent('add_payment_info',Object.assign({},paymentRuntime.analytics,{payment_type:'Stripe Payment Element'}));paymentRuntime.paymentInfoTracked=true;}
     var result=await paymentRuntime.client.confirmPayment({elements:paymentRuntime.elements,redirect:'if_required'});
     if(result.error)throw new Error(result.error.message);
     if(mode==='offer'){
@@ -428,7 +437,13 @@ async function confirmPayment(){
       button.textContent='Payment awaiting confirmation';
       return;
     }
+    paymentRuntime.completed=true;
     trackCheckoutPurchase(result.paymentIntent,paymentRuntime);
+    if(mode==='resume'){
+      var resumed=resumeCtx;node().querySelector('#mp-sfc-content').innerHTML='<div class="mp-sfc-success"><b>Payment confirmed</b><p>'+esc(paymentRuntime.confirmation)+'</p><p>Your existing order is paid. Any other items in your cart are unchanged.</p><button class="mp-sfc-button" type="button" data-done>Done</button></div>';
+      node().querySelector('[data-done]').addEventListener('click',function(){close();if(resumed&&resumed.onDone)resumed.onDone();});
+      return;
+    }
     if(mode==='preorder'){
       // One FOC cycle just got paid -- there may be another cycle still
       // queued (a mixed-week cart), so this doesn't reload the page or
@@ -455,6 +470,7 @@ window.MPSFC=window.MPSFC||{};
 window.MPSFC.openPreorderCheckout=openPreorderCheckout;
 window.MPSFC.openOffer=openOffer;
 window.MPSFC.openExistingPreorderPayment=openExistingPreorderPayment;
+window.MPSFC.openExistingStorefrontPayment=openExistingStorefrontPayment;
 function start(){addStyles();install();new MutationObserver(install).observe(document.body,{childList:true,subtree:true});}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

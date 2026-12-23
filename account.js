@@ -18,6 +18,7 @@ var state={session:readJson(SESSION_KEY,null),cache:{},authRedirectType:''};
 // bookmarkable URL like the site spec calls for.
 var SECTIONS=[
   {path:'/account',key:'overview',label:'Overview',protected:true},
+  {path:'/account?section=credit',key:'credit',label:'Credit & rewards',protected:true},
   {path:'/account-orders',key:'orders',label:'Orders',protected:true},
   {path:'/account-preorders',key:'preorders',label:'Comic Preorders',protected:true},
   {path:'/account-consignments',key:'consignments',label:'Consignments',protected:true},
@@ -28,7 +29,7 @@ var SECTIONS=[
   {path:'/signup',key:'signup',label:'Create Account',protected:false},
 ];
 function currentPath(){return(location.pathname.replace(/\/$/,'')||'/');}
-function currentSection(){if(currentPath()==='/account'&&new URLSearchParams(location.search).get('section')==='alerts')return SECTIONS.find(function(s){return s.key==='alerts';});return SECTIONS.find(function(s){return s.path===currentPath();})||null;}
+function currentSection(){var tab=new URLSearchParams(location.search).get('section');if(currentPath()==='/account'&&['alerts','credit'].indexOf(tab)>=0)return SECTIONS.find(function(s){return s.key===tab;});return SECTIONS.find(function(s){return s.path===currentPath();})||null;}
 
 function readJson(key,fallback){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback;}catch(_){return fallback;}}
 function saveJson(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch(_){}}
@@ -72,8 +73,10 @@ function updateUser(body){
   });
 }
 function setSession(session){
+  state.cache={};
   state.session=session&&session.access_token?session:null;
   if(state.session)saveJson(SESSION_KEY,state.session);else{try{localStorage.removeItem(SESSION_KEY);}catch(_){}}
+  window.dispatchEvent(new CustomEvent('mp:session-change'));
 }
 function consumeAuthRedirectSession(){
   if(!location.hash||location.hash.indexOf('access_token=')===-1)return;
@@ -196,9 +199,11 @@ function renderPasswordRecovery(app){
 }
 
 function renderAccountShell(app,section){
+  function sectionLink(s){return '<a href="'+s.path+'" class="'+(s.key===section.key?'active':'')+'"'+(s.key===section.key?' aria-current="page"':'')+'>'+esc(s.label)+'</a>'; }
+  var primary=['overview','orders','preorders','wishlist'];
   app.innerHTML='<div class="mp-acct-shell">'+
     '<div class="mp-acct-eyebrow">The Mana Pocket</div><h1 class="mp-acct-title">My Pocket</h1>'+
-    '<nav class="mp-acct-tabs" role="navigation" aria-label="Account sections">'+SECTIONS.filter(function(s){return s.protected;}).map(function(s){return'<a href="'+s.path+'" class="'+(s.key===section.key?'active':'')+'">'+esc(s.label)+'</a>';}).join('')+'<a href="/preorders/pull-list">Comic Pull List</a><button type="button" class="mp-acct-theme-tab" data-account-theme>Theme</button></nav>'+
+    '<nav class="mp-acct-tabs" aria-label="Account sections">'+SECTIONS.filter(function(s){return primary.indexOf(s.key)>=0;}).map(sectionLink).join('')+'<a href="/preorders/pull-list">My Pull List</a><details class="mp-acct-more"'+(primary.indexOf(section.key)<0?' open':'')+'><summary>More account options</summary><div>'+SECTIONS.filter(function(s){return s.protected&&primary.indexOf(s.key)<0;}).map(sectionLink).join('')+'<button type="button" class="mp-acct-theme-tab" data-account-theme>Change theme</button></div></details></nav>'+
     '<div id="mp-acct-panel" class="mp-acct-panel"><div class="mp-acct-loading">Loading…</div></div>'+
     '<div class="mp-acct-actions mp-acct-signout"><button class="mp-acct-button ghost" type="button" data-sign-out>Sign out</button></div>'+
   '</div>';
@@ -211,6 +216,7 @@ function panel(){return document.getElementById('mp-acct-panel');}
 
 function loadSection(key){
   if(key==='overview')return loadOverview();
+  if(key==='credit')return loadOverview(true);
   if(key==='orders')return loadOrders();
   if(key==='preorders')return loadPreorders();
   if(key==='consignments')return loadConsignments();
@@ -249,22 +255,37 @@ async function loadBookAlerts(){
 }
 
 async function loadOverview(){
-  var host=panel();host.innerHTML='<div class="mp-acct-loading">Loading your account…</div>';
-  try{
-    var summary=state.cache.summary||await api('/public/account/summary?store_id='+encodeURIComponent(STORE_ID));
-    state.cache.summary=summary;
-    var c=summary.customer;
-    host.innerHTML='<div class="mp-acct-cards">'+
-      '<div class="mp-acct-card"><span>Loyalty points</span><strong>'+(c?Number(c.loyaltyPointsBalance||0).toLocaleString():'0')+'</strong></div>'+
-      '<div class="mp-acct-card"><span>Trade-in credit</span><strong>'+money(c?c.tradeCreditBalance:0)+'</strong></div>'+
-      '<div class="mp-acct-card"><span>Gift cards</span><strong>'+money((summary.giftCards||[]).reduce(function(sum,g){return sum+Number(g.balance||0);},0))+'</strong></div>'+
-    '</div>'+
-    (summary.giftCards&&summary.giftCards.length?'<h3 class="mp-acct-subhead">Gift cards</h3><div class="mp-acct-list">'+summary.giftCards.map(function(g){return'<div class="mp-acct-row"><span>•••• '+esc(String(g.code).slice(-4))+'</span><strong>'+money(g.balance)+'</strong></div>';}).join('')+'</div>':'')+
-    (summary.linked?
-      '<div class="mp-acct-note">Linked to '+esc(c.phone||'')+' — rewards, consignments, want list, and in-store purchases on that phone number show up automatically.</div>'
-      :'<div class="mp-acct-note warn">Your phone number is not linked yet, so in-store purchases, consignments, want list, and trade credit will not show here. <a class="mp-acct-button ghost" href="/account-profile">Link my phone</a></div>');
-  }catch(error){host.innerHTML=statusHtml(error.message,'error');}
+  var host=panel(),creditsOnly=currentSection().key==='credit';host.innerHTML='<div class="mp-acct-loading">Loading your account…</div>';
+  var paths=['/public/account/summary?store_id=','/public/account/orders?store_id=','/public/preorders/my?store_id=','/public/preorders/pull-list?store_id='];
+  var names=['summary','orders','preorders','pulls'];
+  var results=await Promise.allSettled(paths.slice(0,creditsOnly?1:4).map(function(path,i){return state.cache[names[i]]?Promise.resolve(state.cache[names[i]]):api(path+encodeURIComponent(STORE_ID));}));
+  results.forEach(function(r,i){if(r.status==='fulfilled')state.cache[names[i]]=r.value;});
+  var summary=state.cache.summary,c=summary&&summary.customer;
+  var balances=summary?'<section aria-label="Credit and rewards"><h2 class="mp-acct-subhead">Credit &amp; rewards</h2><div class="mp-acct-cards">'+
+    '<div class="mp-acct-card"><span>Loyalty points</span><strong>'+(c?Number(c.loyaltyPointsBalance||0).toLocaleString():'Not linked')+'</strong></div>'+
+    '<div class="mp-acct-card"><span>Trade-in credit</span><strong>'+(c?money(c.tradeCreditBalance):'Not linked')+'</strong></div>'+
+    '<div class="mp-acct-card"><span>Gift card balance</span><strong>'+(summary.linked?money((summary.giftCards||[]).reduce(function(sum,g){return sum+Number(g.balance||0);},0)):'Not linked')+'</strong></div></div>'+
+    (summary.giftCards&&summary.giftCards.length?'<div class="mp-acct-list">'+summary.giftCards.map(function(g){return '<div class="mp-acct-row"><span>Gift card •••• '+esc(String(g.code).slice(-4))+'</span><strong>'+money(g.balance)+'</strong></div>';}).join('')+'</div>':'')+
+    (summary.linked?'<p class="mp-acct-intro">Balances from your linked shop account. Points, trade credit, and gift cards are separate balances.</p>':'<div class="mp-acct-note warn">Link your phone to see in-store purchases and balances. <a href="/account-profile">Link my phone</a></div>')+'</section>':statusHtml('Your balances could not be loaded. Please try again.','error');
+  if(creditsOnly){host.innerHTML=balances;return;}
+  var orders=state.cache.orders,preorders=state.cache.preorders,pulls=state.cache.pulls;
+  var tasks=[];
+  if(pulls&&pulls.activityAvailable!==false&&(pulls.holds||[]).length)tasks.push(accountTaskHtml('/preorders/pull-list','Books set aside',(pulls.holds||[]).length+' held book'+(pulls.holds.length===1?'':'s')+' · pay at pickup'));
+  if(orders){var unpaid=(orders.orders||[]).filter(function(o){return o.canResumePayment;});if(unpaid.length)tasks.push(accountTaskHtml('/account-orders','Unfinished checkout',unpaid.length+' shop order'+(unpaid.length===1?'':'s')+' awaiting payment'));}
+  if(preorders){var due=(preorders.orders||[]).filter(function(o){return o.canPay;});if(due.length)tasks.push(accountTaskHtml('/account-preorders','Preorder payment',due.length+' unpaid preorder'+(due.length===1?'':'s')+' can be completed'));
+    var ready=(preorders.orders||[]).reduce(function(n,o){return n+(o.items||[]).filter(function(i){return i.status==='ready_for_pickup';}).length;},0);if(ready)tasks.push(accountTaskHtml('/account-preorders','Preorder books received',ready+' item'+(ready===1?'':'s')+' recorded ready for pickup'));
+    (preorders.picks||[]).filter(function(list){return list.isOpen&&(list.items||[]).length;}).slice(0,3).forEach(function(list){var cutoff=list.cycle&&(list.cycle.customer_cutoff_at||list.cycle.foc_date);tasks.push(accountTaskHtml('/account-preorders','Saved covers to review',(list.items||[]).length+' selected cover'+(list.items.length===1?'':'s')+(cutoff?' · cutoff '+dateLabel(cutoff,!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)):' · not paid yet')));});
+  }
+  var failures=results.filter(function(r){return r.status==='rejected';}).length;
+  host.innerHTML='<section><h2 class="mp-acct-subhead">Your next steps</h2>'+(tasks.length?'<div class="mp-acct-task-grid">'+tasks.join('')+'</div>':'<p class="mp-acct-intro">'+(failures?'Some account details could not be loaded. Open the sections below to retry.':'No payment or pickup actions are currently recorded. Explore your lists below.')+'</p>')+'</section>'+
+    '<nav class="mp-acct-quick-links" aria-label="My Pocket shortcuts">'+accountTaskHtml('/preorders/pull-list','My Pull List',pulls?(pulls.subscriptions||[]).filter(function(x){return x.active!==false&&!x.requested;}).length+' active series':'Manage regular series')+accountTaskHtml('/account-preorders','Preorders & saved covers','Review exact covers and payment status')+accountTaskHtml('/account-orders','Orders','Payments, pickup and shipping')+accountTaskHtml('/account-wishlist','Saved items','Your want list and saved books')+'</nav>'+balances+
+    (orders&&(orders.orders||[]).length?'<h2 class="mp-acct-subhead">Recent shop orders</h2>'+orders.orders.slice(0,3).map(orderCardHtml).join(''):'')+'<p><a href="/account?section=alerts">Manage book alerts</a> · <a href="/account-profile">Profile &amp; contact preferences</a></p>';
+  bindOrderActions(host);
 }
+function accountTaskHtml(href,title,detail){return '<a class="mp-acct-task" href="'+esc(href)+'"><strong>'+esc(title)+'</strong><span>'+esc(detail)+'</span><span aria-hidden="true">→</span></a>';}
+function accountStatus(value){var names={pending:'Payment pending',completed:'Payment completed',paid:'Paid',payment_pending:'Payment pending',payment_failed:'Payment needs attention',processing:'Processing',reserved:'Reserved',confirmed:'Confirmed',ready:'Ready',ready_for_pickup:'Ready for pickup',fulfilled:'Fulfilled',shipped:'Shipped',picked_up:'Picked up',cancelled:'Cancelled',refunded:'Refunded'};return names[value]||String(value||'Awaiting shop update').replace(/_/g,' ');}
+function safeTrackingUrl(value){try{var url=new URL(value);return url.protocol==='https:'?url.href:'';}catch(e){return '';}}
+function bindOrderActions(host){host.querySelectorAll('[data-resume-shop-order]').forEach(function(button){button.addEventListener('click',async function(){var out=button.parentElement.querySelector('[role="status"]');button.disabled=true;out.textContent='Loading secure payment…';try{if(!window.MPSFC||typeof window.MPSFC.openExistingStorefrontPayment!=='function')throw new Error('Secure checkout is still loading. Please try again.');var result=await api('/public/storefront/resume',{method:'POST',body:JSON.stringify({storeId:STORE_ID,orderId:button.dataset.resumeShopOrder})});var record=(state.cache.orders&&state.cache.orders.orders||[]).find(function(o){return o.id===button.dataset.resumeShopOrder;});result.analytics={currency:'USD',value:Number(result.amountCents||0)/100,items:(record&&record.items||[]).map(function(i){return {item_name:i.title,quantity:Number(i.quantity||1),price:Number(i.unit_price||0)};})};window.MPSFC.openExistingStorefrontPayment(result,function(){state.cache.orders=null;loadSection(currentSection().key);});out.textContent='';}catch(error){out.textContent=error.message;}finally{button.disabled=false;}});});}
 
 async function loadOrders(){
   var host=panel();host.innerHTML='<div class="mp-acct-loading">Loading your orders…</div>';
@@ -272,12 +293,14 @@ async function loadOrders(){
     var result=state.cache.orders||await api('/public/account/orders?store_id='+encodeURIComponent(STORE_ID));
     state.cache.orders=result;
     var orders=result.orders||[];
-    host.innerHTML=orders.length?orders.map(orderCardHtml).join(''):'<div class="mp-acct-empty">No shop orders on this account yet.</div>';
+    host.innerHTML=orders.length?orders.map(orderCardHtml).join(''):'<div class="mp-acct-empty">No shop orders on this account yet. <a href="/shop">Explore the shop</a>.</div>';
+    bindOrderActions(host);
   }catch(error){host.innerHTML=statusHtml(error.message,'error');}
 }
 function orderCardHtml(order){
   var methodLabel={pickup_fedway:'Pickup · Federal Way Commons',pickup_kitsap:'Local meetup · Kitsap County',shipping:'Shipping'}[order.fulfillment_method]||order.fulfillment_method;
-  return '<article class="mp-acct-order"><header><div><h3>'+esc(order.confirmation_number)+'</h3><span class="mp-acct-sub">'+esc(methodLabel)+' · ordered '+esc(dateLabel(order.created_at,true))+'</span></div><span class="mp-acct-status-pill">'+esc(String(order.fulfillment_status||'').replace(/_/g,' '))+'</span></header>'+
+  return '<article class="mp-acct-order"><header><div><h3>'+esc(order.confirmation_number)+'</h3><span class="mp-acct-sub">'+esc(methodLabel)+' · ordered '+esc(dateLabel(order.created_at,true))+'</span></div><span class="mp-acct-status-pill">'+esc(order.fulfillment_status==='pending'?'Awaiting fulfillment':accountStatus(order.fulfillment_status))+'</span></header>'+
+    '<div class="mp-acct-row"><span>Payment</span><strong>'+esc(accountStatus(order.paymentStatus))+'</strong></div>'+(safeTrackingUrl(order.shipping_tracking_url||order.tracking_url)?'<p><a class="mp-acct-button ghost" href="'+esc(safeTrackingUrl(order.shipping_tracking_url||order.tracking_url))+'" target="_blank" rel="noopener noreferrer">Track shipment</a></p>':'')+(order.canResumePayment?'<div class="mp-acct-actions"><button class="mp-acct-button" data-resume-shop-order="'+esc(order.id)+'">Resume secure payment</button><span role="status" aria-live="polite"></span></div>':'')+
     (order.total!=null?'<div class="mp-acct-row"><span>Total</span><strong>'+money(order.total)+'</strong></div>':'')+
     (order.items&&order.items.length?'<div class="mp-acct-items">'+order.items.map(function(item){return'<div class="mp-acct-item-line">'+(item.image_url?'<img src="'+esc(item.image_url)+'" alt="">':'<span class="mp-acct-item-noimg"></span>')+'<div class="mp-acct-item-info"><span>'+esc(item.title)+' ×'+Number(item.quantity||1)+'</span><span>'+money(item.unit_price)+' each</span></div></div>';}).join('')+'</div>':'')+
   '</article>';
@@ -324,9 +347,11 @@ function preorderCardHtml(order){
   var payable=(status==='payment_pending'||status==='payment_failed')&&order.canPay;
   var cancelLabel='Remove unpaid attempt';
   var actions=(payable?'<button class="mp-acct-button" type="button" data-preorder-pay="'+esc(order.id)+'">Pay now</button>':'')+(order.canCancel?'<button class="mp-acct-button ghost danger" type="button" data-preorder-cancel="'+esc(order.id)+'" data-cancel-label="'+esc(cancelLabel)+'">'+esc(cancelLabel)+'</button>':'');
-  return '<article class="mp-acct-order"><header><div><h3>'+esc(order.order_number)+'</h3><span class="mp-acct-sub">ordered '+esc(dateLabel(order.created_at,true))+' · preorder deadline '+esc(dateLabel(order.cycle&&order.cycle.foc_date))+'</span></div><span class="mp-acct-status-pill">'+esc(String(order.status||'').replace(/_/g,' '))+'</span></header>'+
+  return '<article class="mp-acct-order"><header><div><h3>'+esc(order.order_number)+'</h3><span class="mp-acct-sub">ordered '+esc(dateLabel(order.created_at,true))+' · preorder deadline '+esc(dateLabel(order.cycle&&order.cycle.foc_date))+'</span></div><span class="mp-acct-status-pill">'+esc(accountStatus(order.status))+'</span></header>'+
     '<div class="mp-acct-row"><span>Total</span><strong>'+money(Number(order.total_cents||0)/100)+'</strong></div>'+
-    (order.items&&order.items.length?'<div class="mp-acct-items">'+order.items.map(function(item){var sku=item.sku||{};return'<div class="mp-acct-item-line">'+(sku.cover_image_url?'<img src="'+esc(sku.cover_image_url)+'" alt="">':'<span class="mp-acct-item-noimg"></span>')+'<div class="mp-acct-item-info"><span>'+esc(sku.title||'')+(sku.variant_label?' · '+esc(sku.variant_label):'')+' ×'+Number(item.quantity||1)+'</span><span>'+money(Number(item.unit_price_cents||0)/100)+' each · releases '+esc(dateLabel(sku.on_sale_date))+'</span></div></div>';}).join('')+'</div>':'')+
+    (order.items&&order.items.length?'<div class="mp-acct-items">'+order.items.map(function(item){var sku=item.sku||{};return'<div class="mp-acct-item-line">'+(sku.cover_image_url?'<img src="'+esc(sku.cover_image_url)+'" alt="">':'<span class="mp-acct-item-noimg"></span>')+'<div class="mp-acct-item-info"><span>'+esc(sku.title||'')+(sku.variant_label?' · '+esc(sku.variant_label):'')+' ×'+Number(item.quantity||1)+'</span><span>'+money(Number(item.unit_price_cents||0)/100)+' each · '+esc(accountStatus(item.status))+' · releases '+esc(dateLabel(sku.on_sale_date))+'</span></div></div>';}).join('')+'</div>':'')+
+    (order.items&&order.items.some(function(item){return item.status==='ready_for_pickup';})?'<p class="mp-acct-note">Some books are recorded ready for pickup. Check the item statuses or contact the shop.</p>':'')+
+    (safeTrackingUrl(order.shipping_tracking_url)?'<p><a href="'+esc(safeTrackingUrl(order.shipping_tracking_url))+'" target="_blank" rel="noopener noreferrer">Track shipment</a></p>':'')+
     (actions?'<div class="mp-acct-actions mp-acct-order-actions">'+actions+'<span class="mp-acct-action-status" aria-live="polite">'+((status==='payment_pending'||status==='payment_failed')&&!order.canPay?'FOC closed — this unpaid attempt can be removed, but not charged.':'')+'</span></div>':'')+
   '</article>';
 }

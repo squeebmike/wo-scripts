@@ -44,3 +44,13 @@ for(const status of ['processing','requires_action','succeeded']){
 }
 assert.equal(cleared,1);
 console.log('Checkout confirmation: pending payments retain cart and only successful payment shows confirmation');
+
+context.mode='resume';let resumeDone=0;context.resumeCtx={onDone:()=>resumeDone++};
+context.close=()=>{};
+context.paymentRuntime={...runtime,confirmation:'EXISTING-ORDER',elements:{},client:{confirmPayment:async()=>({paymentIntent:{id:'pi-resumed',status:'succeeded'}})}};
+await context.confirmPayment();
+assert.match(content.innerHTML,/Payment confirmed/);
+assert.match(content.innerHTML,/other items in your cart are unchanged/);
+assert.equal(cleared,1,'paying an existing order must not clear unrelated cart items');
+assert.equal(context.paymentRuntime.completed,true);
+console.log('Resumed shop payment: existing order confirmation and unrelated cart preservation checked');

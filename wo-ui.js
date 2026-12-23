@@ -493,6 +493,7 @@ function mc(){
 }
 function refreshUI(){
   var m=mc();
+  var accountHint=document.getElementById('wo-theme-account-hint');if(accountHint)accountHint.hidden=isSignedIn();
   if(sheet){sheet.style.background='linear-gradient(180deg,'+m.bg+','+mix(m.bg,'#000000',.18)+')';sheet.style.borderTop='3px solid '+m.acc;}
   var t=document.getElementById('wo-ttl');if(t)t.style.color=m.txt;
   var s=document.getElementById('wo-sub');if(s)s.style.color=m.sub;
@@ -562,8 +563,8 @@ function buildModal(){
   ttl.style.cssText='font-size:20px;font-weight:950;color:#fff;letter-spacing:-.02em;';
   var sub=document.createElement('div');sub.id='wo-sub';sub.textContent='Pick your team, Pokémon, or Magic colors. Switch between home and away to make the Pocket yours.';
   sub.style.cssText='font-size:12px;color:rgba(255,255,255,.65);margin-top:2px;';
-  var signIn=document.createElement('a');signIn.href='/login?next='+encodeURIComponent(location.pathname+location.search);signIn.textContent='Have an account? Sign in →';
-  signIn.style.cssText='display:inline-block;margin-top:8px;font-size:12px;font-weight:800;color:#69be28;text-decoration:none;';
+  var signIn=document.createElement('a');signIn.id='wo-theme-account-hint';signIn.hidden=isSignedIn();signIn.href='/login?next='+encodeURIComponent(location.pathname+location.search);signIn.textContent='Have an account? Sign in →';
+  signIn.style.cssText='margin-top:8px;font-size:12px;font-weight:800;color:var(--wo-accent);text-decoration:none;';
   tb.appendChild(ttl);tb.appendChild(sub);tb.appendChild(signIn);
   var done=document.createElement('button');done.id='wo-done';done.textContent='Done';
   done.style.cssText='all:unset;cursor:pointer;padding:9px 22px;border-radius:100px;font-size:13px;font-weight:900;background:#69be28;color:#fff;';
@@ -595,9 +596,28 @@ WO.openTheme=openModal;WO.closeTheme=closeModal;
 function isSignedIn(){
   try{return !!(JSON.parse(localStorage.getItem('mp-foc-session-v1')||'null')||{}).access_token;}catch(e){return false;}
 }
+var pocketMenu=null,pocketMenuTrigger=null;
+function closePocketMenu(){if(pocketMenu)pocketMenu.hidden=true;if(pocketMenuTrigger)pocketMenuTrigger.setAttribute('aria-expanded','false');}
+function openPocketMenu(trigger){
+  if(!pocketMenu){
+    pocketMenu=document.createElement('nav');pocketMenu.id='mp-pocket-menu';pocketMenu.setAttribute('aria-label','My Pocket');pocketMenu.hidden=true;
+    var entries=[['/account','My Pocket dashboard'],['/account-orders','Orders'],['/preorders/pull-list','My Pull List'],['/account-preorders','Preorders & saved covers'],['/account-wishlist','Saved items'],['/account?section=credit','Credit & rewards'],['/account?section=alerts','Book alerts'],['/account-consignments','Consignments'],['/account-profile','Profile & settings']];
+    entries.forEach(function(entry){var a=document.createElement('a');a.href=entry[0];a.textContent=entry[1];pocketMenu.appendChild(a);});
+    var theme=document.createElement('button');theme.type='button';theme.textContent='Change theme';theme.addEventListener('click',function(){closePocketMenu();if(pocketMenuTrigger)pocketMenuTrigger.focus();openModal();});pocketMenu.appendChild(theme);
+    var logout=document.createElement('button');logout.type='button';logout.textContent='Sign out';logout.addEventListener('click',function(){try{localStorage.removeItem('mp-foc-session-v1');}catch(e){}closePocketMenu();window.dispatchEvent(new CustomEvent('mp:session-change'));location.href='/login';});pocketMenu.appendChild(logout);
+    document.body.appendChild(pocketMenu);
+    var style=document.createElement('style');style.textContent='#mp-pocket-menu[hidden]{display:none!important}#mp-pocket-menu{position:fixed;right:16px;top:calc(var(--nav-height,80px) + 8px);z-index:10020;width:min(310px,calc(100vw - 32px));max-height:calc(100svh - var(--nav-height,80px) - 24px);overflow:auto;padding:10px;border:1px solid var(--wo-border-strong);border-radius:14px;background:var(--wo-surface);color:var(--wo-text);box-shadow:0 16px 40px var(--wo-shadow);font:650 15px/1.4 system-ui}#mp-pocket-menu a,#mp-pocket-menu button{display:block;box-sizing:border-box;width:100%;padding:11px 12px;min-height:44px;border:0;border-radius:8px;background:transparent;color:var(--wo-text)!important;text-align:left;text-decoration:none;cursor:pointer;font:inherit}#mp-pocket-menu a:hover,#mp-pocket-menu button:hover{background:var(--wo-surface-alt)}#mp-pocket-menu :focus-visible{outline:2px solid var(--wo-focus);outline-offset:-2px}';document.head.appendChild(style);
+    document.addEventListener('click',function(e){if(pocketMenu.hidden||pocketMenu.contains(e.target)||(pocketMenuTrigger&&pocketMenuTrigger.contains(e.target)))return;closePocketMenu();});
+    document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!pocketMenu.hidden){closePocketMenu();if(pocketMenuTrigger)pocketMenuTrigger.focus();}});
+    document.addEventListener('focusin',function(e){if(!pocketMenu.hidden&&!pocketMenu.contains(e.target)&&e.target!==pocketMenuTrigger)closePocketMenu();});
+    window.addEventListener('mp:session-change',closePocketMenu);window.addEventListener('storage',function(e){if(e.key==='mp-foc-session-v1')closePocketMenu();});
+  }
+  var opening=pocketMenu.hidden;closePocketMenu();pocketMenuTrigger=trigger;
+  if(!opening)return;pocketMenu.hidden=false;trigger.setAttribute('aria-controls','mp-pocket-menu');trigger.setAttribute('aria-expanded','true');pocketMenu.querySelector('a').focus();
+}
 function onThemeTrigger(event){
   if(event)event.preventDefault();
-  if(isSignedIn())location.href='/account-profile';
+  if(isSignedIn())openPocketMenu(event&&event.currentTarget||document.activeElement);
   else openModal();
 }
 
