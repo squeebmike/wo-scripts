@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source=fs.readFileSync('wo-ui.js','utf8');
+const start=source.indexOf('  function counterCategory('),end=source.indexOf('  function paintCounters(',start);
+const context={};vm.runInNewContext(source.slice(start,end)+';this.select=counterCandidates;',context);
+const base={id:'one',category:'Pokemon TCG',quantity:1,image:'https://example.com/one.jpg'};
+const stock=[base,{...base,id:'duplicate'},{...base,id:'sold',quantity:0,image:'https://example.com/sold.jpg'},{...base,id:'wrong',category:'Comics',image:'https://example.com/comic.jpg'},{...base,id:'no-photo',image:''}];
+assert.equal(context.select(stock,'pokemon').length,1);
+assert.equal(context.select(stock,'comics')[0].id,'wrong');
+assert.equal(context.select(stock,'mtg').length,0);
+const home=fs.readFileSync('homepage-redesign.js','utf8');
+assert.match(home,/hero\.before\(stage\)/);
+assert.doesNotMatch(home,/hero\.after\(stage\)/);
+assert.match(home,/The Mana Pocket Is Always Open\./);
+assert.match(home,/We ship tomorrow/);
+assert.match(home,/readyViewer\.addEventListener\('mp:twitch-state'/);
+console.log('Counter keeps exact in-stock categories, deduplicates photos, and preserves the top broadcast stage.');
