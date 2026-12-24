@@ -203,7 +203,7 @@ function renderAccountShell(app,section){
   var primary=['overview','orders','preorders','wishlist'];
   app.innerHTML='<div class="mp-acct-shell">'+
     '<div class="mp-acct-eyebrow">The Mana Pocket</div><h1 class="mp-acct-title">My Pocket</h1>'+
-    '<nav class="mp-acct-tabs" aria-label="Account sections">'+SECTIONS.filter(function(s){return primary.indexOf(s.key)>=0;}).map(sectionLink).join('')+'<a href="/preorders/pull-list">My Pull List</a><details class="mp-acct-more"'+(primary.indexOf(section.key)<0?' open':'')+'><summary>More account options</summary><div>'+SECTIONS.filter(function(s){return s.protected&&primary.indexOf(s.key)<0;}).map(sectionLink).join('')+'<button type="button" class="mp-acct-theme-tab" data-account-theme>Change theme</button></div></details></nav>'+
+    '<nav class="mp-acct-tabs" aria-label="Account sections">'+SECTIONS.filter(function(s){return primary.indexOf(s.key)>=0;}).map(sectionLink).join('')+'<a href="/preorders/pull-list">My Pull List</a><a href="/monthly-box">My Comic Box</a><details class="mp-acct-more"'+(primary.indexOf(section.key)<0?' open':'')+'><summary>More account options</summary><div>'+SECTIONS.filter(function(s){return s.protected&&primary.indexOf(s.key)<0;}).map(sectionLink).join('')+'<button type="button" class="mp-acct-theme-tab" data-account-theme>Change theme</button></div></details></nav>'+
     '<div id="mp-acct-panel" class="mp-acct-panel"><div class="mp-acct-loading">Loading…</div></div>'+
     '<div class="mp-acct-actions mp-acct-signout"><button class="mp-acct-button ghost" type="button" data-sign-out>Sign out</button></div>'+
   '</div>';
@@ -256,9 +256,9 @@ async function loadBookAlerts(){
 
 async function loadOverview(){
   var host=panel(),creditsOnly=currentSection().key==='credit';host.innerHTML='<div class="mp-acct-loading">Loading your account…</div>';
-  var paths=['/public/account/summary?store_id=','/public/account/orders?store_id=','/public/preorders/my?store_id=','/public/preorders/pull-list?store_id='];
-  var names=['summary','orders','preorders','pulls'];
-  var results=await Promise.allSettled(paths.slice(0,creditsOnly?1:4).map(function(path,i){return state.cache[names[i]]?Promise.resolve(state.cache[names[i]]):api(path+encodeURIComponent(STORE_ID));}));
+  var paths=['/public/account/summary?store_id=','/public/account/orders?store_id=','/public/preorders/my?store_id=','/public/preorders/pull-list?store_id=','/public/monthly-box?store_id='];
+  var names=['summary','orders','preorders','pulls','boxes'];
+  var results=await Promise.allSettled(paths.slice(0,creditsOnly?1:5).map(function(path,i){return state.cache[names[i]]?Promise.resolve(state.cache[names[i]]):api(path+encodeURIComponent(STORE_ID));}));
   results.forEach(function(r,i){if(r.status==='fulfilled')state.cache[names[i]]=r.value;});
   var summary=state.cache.summary,c=summary&&summary.customer;
   var balances=summary?'<section aria-label="Credit and rewards"><h2 class="mp-acct-subhead">Credit &amp; rewards</h2><div class="mp-acct-cards">'+
@@ -270,6 +270,9 @@ async function loadOverview(){
   if(creditsOnly){host.innerHTML=balances;return;}
   var orders=state.cache.orders,preorders=state.cache.preorders,pulls=state.cache.pulls;
   var tasks=[];
+  var boxes=state.cache.boxes;
+  if(boxes){var invoices=(boxes.boxes||[]).filter(function(b){return b.status==='invoiced'||b.status==='payment_pending';});if(invoices.length)tasks.push(accountTaskHtml('/monthly-box','Comic box invoices',invoices.length+' invoice'+(invoices.length===1?'':'s')+' to review and pay'));var dispatch=(boxes.boxes||[]).filter(function(b){return b.status==='paid';});if(dispatch.length)tasks.push(accountTaskHtml('/monthly-box','Paid comic boxes',dispatch.length+' box'+(dispatch.length===1?'':'es')+' awaiting fulfillment'));}
+
   if(pulls&&pulls.activityAvailable!==false&&(pulls.holds||[]).length)tasks.push(accountTaskHtml('/preorders/pull-list','Books set aside',(pulls.holds||[]).length+' held book'+(pulls.holds.length===1?'':'s')+' · pay at pickup'));
   if(orders){var unpaid=(orders.orders||[]).filter(function(o){return o.canResumePayment;});if(unpaid.length)tasks.push(accountTaskHtml('/account-orders','Unfinished checkout',unpaid.length+' shop order'+(unpaid.length===1?'':'s')+' awaiting payment'));}
   if(preorders){var due=(preorders.orders||[]).filter(function(o){return o.canPay;});if(due.length)tasks.push(accountTaskHtml('/account-preorders','Preorder payment',due.length+' unpaid preorder'+(due.length===1?'':'s')+' can be completed'));
@@ -278,7 +281,7 @@ async function loadOverview(){
   }
   var failures=results.filter(function(r){return r.status==='rejected';}).length;
   host.innerHTML='<section><h2 class="mp-acct-subhead">Your next steps</h2>'+(tasks.length?'<div class="mp-acct-task-grid">'+tasks.join('')+'</div>':'<p class="mp-acct-intro">'+(failures?'Some account details could not be loaded. Open the sections below to retry.':'No payment or pickup actions are currently recorded. Explore your lists below.')+'</p>')+'</section>'+
-    '<nav class="mp-acct-quick-links" aria-label="My Pocket shortcuts">'+accountTaskHtml('/preorders/pull-list','My Pull List',pulls?(pulls.subscriptions||[]).filter(function(x){return x.active!==false&&!x.requested;}).length+' active series':'Manage regular series')+accountTaskHtml('/account-preorders','Preorders & saved covers','Review exact covers and payment status')+accountTaskHtml('/account-orders','Orders','Payments, pickup and shipping')+accountTaskHtml('/account-wishlist','Saved items','Your want list and saved books')+'</nav>'+balances+
+    '<nav class="mp-acct-quick-links" aria-label="My Pocket shortcuts">'+accountTaskHtml('/preorders/pull-list','My Pull List',pulls?(pulls.subscriptions||[]).filter(function(x){return x.active!==false&&!x.requested;}).length+' active series':'Manage regular series')+accountTaskHtml('/account-preorders','Preorders & saved covers','Review exact covers and payment status')+accountTaskHtml('/account-orders','Orders','Payments, pickup and shipping')+accountTaskHtml('/monthly-box','My Comic Box','Month-end or release-focused delivery')+'</nav>'+balances+
     (orders&&(orders.orders||[]).length?'<h2 class="mp-acct-subhead">Recent shop orders</h2>'+orders.orders.slice(0,3).map(orderCardHtml).join(''):'')+'<p><a href="/account?section=alerts">Manage book alerts</a> · <a href="/account-profile">Profile &amp; contact preferences</a></p>';
   bindOrderActions(host);
 }
