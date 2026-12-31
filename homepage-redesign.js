@@ -803,6 +803,48 @@ function isArtItem(item){
   return /original art|original drawing|art print|artist print|poster|sketch|commission/.test(words);
 }
 
+// The art card (store, 2026-12-31: "the blanks should show up on the home page. Where's dougvana?"): prints for sale
+// and the blanks in hand for commissions come from ArSca's /public/storefront/art-showcase. The generic shop list
+// only holds the first page of items, so the Dougvana print was never in it. Until the feed answers (or if it fails)
+// the card shows art found in that list, then the gallery link.
+var ART_SHOWCASE_URL=CONFIG.artShowcaseUrl||'https://still-resonance-4f87.swarnerauto.workers.dev/public/storefront/art-showcase';
+function artTile(entry,kind){
+  var card=el('a','mp-art-tile mp-art-tile--'+kind);
+  card.href=entry.url;
+  if(entry.image&&/^https?:\/\//i.test(entry.image)){
+    var image=el('img','mp-art-tile-image');
+    image.src=entry.image;image.alt=entry.name||'';image.loading='lazy';image.decoding='async';image.width=320;image.height=400;
+    card.appendChild(image);
+  }else{
+    card.appendChild(el('span','mp-art-tile-image mp-art-tile-image--empty'));
+  }
+  card.appendChild(el('span','mp-art-tile-name',entry.name||''));
+  if(kind==='print'&&Number(entry.price)>0)card.appendChild(el('span','mp-art-tile-price','$'+Number(entry.price).toFixed(2)));
+  return card;
+}
+function fillArtShowcase(showcase,data){
+  var prints=(data&&data.prints)||[],blanks=(data&&data.blanks)||[];
+  if(!prints.length&&!blanks.length)return false;
+  showcase.replaceChildren();showcase.classList.remove('mp-art-showcase--fallback');
+  if(prints.length){
+    showcase.appendChild(el('span','mp-section-kicker','Prints available now'));
+    var grid=el('div','mp-art-tiles mp-art-tiles--prints');
+    prints.slice(0,3).forEach(function(entry){grid.appendChild(artTile(entry,'print'));});
+    showcase.appendChild(grid);
+  }
+  if(blanks.length){
+    var head=el('div','mp-art-blanks-head');
+    head.appendChild(el('span','mp-section-kicker','Blanks for commissions'));
+    head.appendChild(el('p','mp-section-copy','Pick a blank, tell Shawn what you want drawn and your budget. You get a quote before you pay.'));
+    showcase.appendChild(head);
+    var row=el('div','mp-art-tiles mp-art-tiles--blanks');
+    blanks.slice(0,8).forEach(function(entry){row.appendChild(artTile(entry,'blank'));});
+    showcase.appendChild(row);
+    showcase.appendChild(link('Request a cover →','https://www.themanapocket.com/shawnwarnerart#mp-art-request','mp-text-link'));
+  }
+  showcase.appendChild(link('Browse the gallery →','/shawnwarnerart','mp-text-link'));
+  return true;
+}
 function renderOriginalArt(items){
   var section=document.querySelector('.art-section-bg');
   var inner=section&&section.querySelector('.art-section-inner');
@@ -823,6 +865,11 @@ function renderOriginalArt(items){
     showcase.appendChild(link('Browse the gallery →','/shawnwarnerart','mp-text-link'));
   }
   inner.appendChild(showcase);
+  if(typeof fetch!=='function')return;
+  fetch(ART_SHOWCASE_URL,{headers:{Accept:'application/json'}})
+    .then(function(response){if(!response.ok)throw new Error('Art showcase unavailable');return response.json();})
+    .then(function(data){fillArtShowcase(showcase,data);})
+    .catch(function(){});
 }
 
 function isCaseItem(item){
