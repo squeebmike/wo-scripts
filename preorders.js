@@ -92,6 +92,21 @@ function groupById(id){return deadlineGroups().find(function(group){return group
 function groupLoaded(group){return group.members.every(function(m){return Array.isArray(m.families)||m.error;})&&group.members.some(function(m){return Array.isArray(m.families);});}
 function groupLoading(group){return group.members.some(function(m){return state.loadingCycles.has(m.cycle.id);});}
 function onPreordersPage(){return(location.pathname.replace(/\/$/,'')||'/')==='/preorders';}
+function presaleShowcaseMount(app){
+  // Presale ratio covers we already secured (from the shop's presale-showcase feed) sit at the top of
+  // /preorders, so the home page row's "See all" has one place to land. Hidden until there is something.
+  if(!app||app.querySelector('#presale-ratio-covers'))return;
+  var section=document.createElement('section');section.id='presale-ratio-covers';section.className='mp-foc-presale';section.hidden=true;
+  var header=app.querySelector('.mp-foc-shell > header');if(header)header.after(section);else return;
+  if(!document.querySelector('style[data-mp-foc-presale]')){var st=document.createElement('style');st.setAttribute('data-mp-foc-presale','');st.textContent='.mp-foc-presale{margin:28px 0 8px}.mp-foc-presale h2{font:900 clamp(24px,3.4vw,36px)/1 Impact,\'Arial Black\',sans-serif;text-transform:uppercase;margin:6px 0 4px}.mp-foc-presale p{margin:0 0 14px;opacity:.78;font-size:15px}.mp-foc-presale-row{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,180px);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}.mp-foc-presale-card{scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;color:inherit!important;text-decoration:none;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:8px}.mp-foc-presale-card:hover,.mp-foc-presale-card:focus-visible{border-color:#f6c945}.mp-foc-presale-card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;background:#1b1e29}.mp-foc-presale-card b{font-size:14px;line-height:1.25}.mp-foc-presale-card span{font-size:13px;opacity:.8}';document.head.appendChild(st);}
+  fetch(API+'/public/storefront/presale-showcase',{headers:{Accept:'application/json'}}).then(function(r){return r.ok?r.json():{};}).then(function(data){
+    var items=(data&&data.items||[]).filter(function(i){return i&&i.url&&Number(i.price)>0;});
+    if(!items.length)return;
+    section.innerHTML='<div class="mp-foc-eyebrow">Lock it in early</div><h2>Presale &amp; ratio covers</h2><p>Ratio variants and tough covers we already secured. Grab one before release; it ships when the book comes out.</p><div class="mp-foc-presale-row">'+items.map(function(i){var day=/^\d{4}-\d{2}-\d{2}/.test(String(i.onSaleDate||''))?dateLabel(String(i.onSaleDate).slice(0,10)):'';return '<a class="mp-foc-presale-card" href="'+esc(i.url)+'">'+(i.image?'<img loading="lazy" src="'+esc(i.image)+'" alt="'+esc(i.name)+'">':'')+'<b>'+esc(i.name)+'</b><span>'+esc(money(Math.round(Number(i.price)*100)))+(day?' · Releases '+esc(day):'')+'</span></a>';}).join('')+'</div>';
+    section.hidden=false;
+    if(location.hash==='#presale-ratio-covers')section.scrollIntoView();
+  }).catch(function(){});
+}
 function mount(){
   // This file now loads site-wide (wo-ui.js's loadPreorderCartHelpers) so
   // its cart/checkout functions are reachable from the shared cart drawer
@@ -122,6 +137,7 @@ function mount(){
   // distributors now share one list, so it stays empty (hidden in CSS).
   app.querySelectorAll('[data-distributor-tabs]').forEach(function(node){node.innerHTML='';node.hidden=true;});
   if(!document.querySelector('[data-foc-cartbar]')){var bar=document.createElement('div');bar.className='mp-foc-cartbar';bar.setAttribute('data-foc-cartbar','');bar.hidden=true;app.appendChild(bar);}
+  presaleShowcaseMount(app);
   if(!state.scrollBound){state.scrollBound=true;window.addEventListener('scroll',bindCycleLazyLoading,{passive:true});}
   loadCatalog();
 }
