@@ -532,6 +532,10 @@ function buildDynamicSections(categoryMount){
   fresh.shell.appendChild(sectionHead('New arrivals','Fresh in the pocket','The stuff that just showed up.','/shop','Shop all new arrivals →'));
   fresh.shell.appendChild(el('div','mp-loading','Checking the latest inventory…'));
 
+  // Presale ratio covers get their own row (store, 2027-01-01); hidden until the feed has something.
+  var presale=makeSection('mp-presale');presale.section.id='presale-ratio-covers';presale.section.hidden=true;
+  presale.shell.appendChild(sectionHead('Lock it in early','Presale & ratio covers','Ratio variants and tough covers you can grab before release.','/comics/presale','See all presale comics →'));
+
   var editorial=el('section','mp-editorial');
   var editorialShell=el('div','mp-shell');
   editorialShell.appendChild(el('span','mp-section-kicker','A collector support group, basically'));
@@ -558,8 +562,8 @@ function buildDynamicSections(categoryMount){
   happeningGrid.appendChild(el('div','mp-loading','Checking the calendar…'));
   happening.shell.appendChild(happeningGrid);
 
-  categoryMount.after(fresh.section,editorial,pulled.section,caseSection.section,happening.section);
-  return{fresh:fresh,pulled:pulled,caseSection:caseSection,happening:happening};
+  categoryMount.after(fresh.section,presale.section,editorial,pulled.section,caseSection.section,happening.section);
+  return{fresh:fresh,presale:presale,pulled:pulled,caseSection:caseSection,happening:happening};
 }
 
 function renderSchedule(section,data){
@@ -758,10 +762,29 @@ function loadSchedule(section,stage,reveal){
     .catch(function(){renderAll(cmsSchedule||{});});
 }
 
+var PRESALE_SHOWCASE_URL=CONFIG.presaleShowcaseUrl||'https://still-resonance-4f87.swarnerauto.workers.dev/public/storefront/presale-showcase';
+var presaleIds={},freshState=null;
+function isPresaleItem(item){return !!item&&(item.presaleShipsLater===true||presaleIds[String(item.id)]===true);}
 function renderFresh(section,items){
+  freshState={section:section,items:items};
   var old=section.shell.querySelector('.mp-loading');if(old)old.remove();
-  var fresh=items.slice().sort(function(a,b){return new Date(b.addedAt||b.updatedAt||0)-new Date(a.addedAt||a.updatedAt||0);}).filter(validImage).slice(0,8);
+  var oldRow=section.shell.querySelector('.mp-product-row,.mp-empty');if(oldRow)oldRow.remove();
+  var fresh=items.filter(function(item){return !isPresaleItem(item);}).slice().sort(function(a,b){return new Date(b.addedAt||b.updatedAt||0)-new Date(a.addedAt||a.updatedAt||0);}).filter(validImage).slice(0,8);
   section.shell.appendChild(fresh.length?productRow(fresh):el('div','mp-empty','Fresh inventory will appear here automatically.'));
+}
+
+function loadPresale(section){
+  fetch(PRESALE_SHOWCASE_URL,{headers:{Accept:'application/json'}})
+    .then(function(response){if(!response.ok)throw new Error('Presales unavailable');return response.json();})
+    .then(function(data){
+      var items=(data&&Array.isArray(data.items)?data.items:[]).filter(function(item){return item&&item.image&&item.url;});
+      if(!items.length)return;
+      items.forEach(function(item){presaleIds[String(item.id)]=true;});
+      section.shell.appendChild(productRow(items.map(function(item){return{id:item.id,name:item.name,image:item.image,price:item.price,category:'Presale · ships on release',linkUrl:item.url};})));
+      section.section.hidden=false;
+      if(freshState&&freshState.items.some(isPresaleItem))renderFresh(freshState.section,freshState.items);
+    })
+    .catch(function(){});
 }
 
 function renderPulled(section,items){
@@ -956,6 +979,7 @@ function init(){
   var sections=buildDynamicSections(categories);
   var storefrontReveal=addStorefrontReveal();
   loadSchedule(sections.happening,broadcast,storefrontReveal);
+  loadPresale(sections.presale);
   moveLegacyShowcaseToFooter();
   var inventoryRequest=getInventory();
   inventoryRequest
