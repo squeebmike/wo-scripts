@@ -73,7 +73,7 @@ function isRealInventoryId(id){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 function regularLines(){return cart().filter(function(line){return line.kind!=='preorder'&&isRealInventoryId(line.id);});}
 function preorderLines(){return cart().filter(function(line){return line.kind==='preorder';});}
 function rundropLines(){return cart().filter(function(line){return line.kind!=='preorder'&&!isRealInventoryId(line.id);});}
-function items(){if(mode==='offer'&&offerCtx)return[{itemId:String(offerCtx.item.id),quantity:1}];return regularLines().map(function(line){return{itemId:String(line.id||''),quantity:Math.max(1,parseInt(line.qty,10)||1)};}).filter(function(line){return line.itemId;});}
+function items(){if(mode==='offer'&&offerCtx)return[{itemId:String(offerCtx.item.id),quantity:1}];return regularLines().map(function(line){var out={itemId:String(line.id||''),quantity:Math.max(1,parseInt(line.qty,10)||1)};if(line.signed===true)out.signed=true;return out;}).filter(function(line){return line.itemId;});}
 function subtotal(){if(mode==='offer'&&offerCtx)return offerCents();return regularLines().reduce(function(total,line){return total+Math.round(Number(line.price||0)*100)*Math.max(1,parseInt(line.qty,10)||1);},0);}
 function addStyles(){
   if(document.getElementById('mp-storefront-checkout-css'))return;
