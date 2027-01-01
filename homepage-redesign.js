@@ -534,7 +534,7 @@ function buildDynamicSections(categoryMount){
 
   // Presale ratio covers get their own row (store, 2027-01-01); hidden until the feed has something.
   var presale=makeSection('mp-presale');presale.section.id='presale-ratio-covers';presale.section.hidden=true;
-  presale.shell.appendChild(sectionHead('Lock it in early','Presale & ratio covers','Ratio variants and tough covers you can grab before release.','/comics/presale','See all presale comics →'));
+  presale.shell.appendChild(sectionHead('Lock it in early','Presale & ratio covers','Ratio variants and tough covers you can grab before release.','/preorders#presale-ratio-covers','See all presale comics →'));
 
   var editorial=el('section','mp-editorial');
   var editorialShell=el('div','mp-shell');
