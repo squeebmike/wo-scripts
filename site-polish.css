@@ -562,3 +562,69 @@ body.mp-chat-enabled #mp-floating-cart { bottom: calc(max(18px, env(safe-area-in
 
 /* Open menus and mobile purchase bars own their interaction space. */
 @media(max-width:991px){body.mp-mobile-nav-open #byterider-site,body.mp-mobile-nav-open #mp-chat-launcher,body.mp-mobile-nav-open #mp-floating-cart{visibility:hidden!important;pointer-events:none!important}}
+
+/* ==== SITE TYPE SYSTEM (store, 2027-01-01: "The whole website needs better looking text and layout").
+   Two faces only: Exo for headings (the brand look), a clean system sans for everything you read.
+   One scale, nothing under 12px, no tiny spaced-out capitals. ==== */
+:root{
+  --mp-read:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  --mp-head:Exo,system-ui,sans-serif;
+  --mp-t-xs:12px; --mp-t-sm:14px; --mp-t-md:16px; --mp-t-lg:18px;
+  --mp-t-h3:clamp(19px,2.2vw,24px); --mp-t-h2:clamp(28px,5.2vw,44px); --mp-t-h1:clamp(34px,7vw,60px);
+}
+body{font-family:var(--mp-read);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+/* Reading text: sans, calm size, comfortable line length */
+:is(.mp-section-copy,.mp-hero-copy,.mp-broadcast-text,.hp-pub-sub,.hp-pub-card-hook,.mp-happening-copy,.body-display,.paragraph-detials-large,.mp-empty,.mp-live-viewer-placeholder){
+  font-family:var(--mp-read)!important;font-size:var(--mp-t-md)!important;line-height:1.55!important;letter-spacing:0!important;max-width:62ch}
+.mp-hero-copy{font-size:var(--mp-t-lg)!important}
+.mp-happening-copy{font-size:var(--mp-t-sm)!important;line-height:1.5!important}
+/* Small labels above headings: readable, not whispering */
+:is(.mp-card-kicker,.mp-section-kicker,.mp-kicker,.mp-category-meta,.hp-pub-card-eyebrow,.mp-case-labels,.mp-counter-head span,.mp-calendar-date){
+  font-family:var(--mp-read)!important;font-size:var(--mp-t-xs)!important;font-weight:800!important;letter-spacing:.06em!important;line-height:1.35!important}
+/* Links and buttons: one size, bold, tight */
+:is(.mp-text-link,.mp-button,.hp-pub-card-link,.mp-product-add,.button-text){
+  font-family:var(--mp-read)!important;font-size:var(--mp-t-sm)!important;font-weight:800!important;letter-spacing:.03em!important}
+/* Card titles and product names */
+:is(.mp-reading-title,.hp-pub-card-title,.mp-happening-title,.hp-pub-title){
+  font-family:var(--mp-read)!important;font-weight:800!important;font-size:var(--mp-t-h3)!important;line-height:1.2!important;letter-spacing:-.01em!important}
+.mp-product-name-link{font-family:var(--mp-read)!important;font-size:var(--mp-t-sm)!important;font-weight:700!important;line-height:1.35!important}
+.mp-product-price{font-family:var(--mp-read)!important;font-size:var(--mp-t-lg)!important;font-weight:800!important}
+/* Headings: Exo, one scale */
+:is(.mp-section-title,.mp-editorial-title,.mp-storefront-reveal-title){font-size:var(--mp-t-h2)!important;line-height:.98!important}
+.mp-hero-title{font-size:var(--mp-t-h1)!important;line-height:.95!important}
+:is(h1.heading.large,.art-section-heading){font-family:var(--mp-head)!important;font-weight:900!important;line-height:1!important}
+/* The live show name is a long Whatnot title: keep it to three lines */
+.mp-broadcast-title{font-size:clamp(24px,6vw,40px)!important;line-height:1.02!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* Spacing rhythm between home sections on phones */
+@media (max-width:600px){
+  :is(.mp-section-title,.mp-editorial-title){margin-bottom:10px!important}
+  .mp-section-copy{margin-bottom:14px!important}
+}
+
+/* ==== SAME FEEL ON EVERY PAGE (store, 2027-01-01: "I want the whole site to have the same feel. And make sure
+   everything is using the theme picker"). The Webflow base styles set a thin serif (Cormorant Garamond) on the body
+   and a handful of classes, and Roboto on buttons/prices; every page now reads in the same sans, with Exo for page
+   and section headings. Colors come from the theme picker's --wo-* values. ==== */
+body,
+:is(.intro-paragraph,.intro-paragraph-copy,.nav-link,.yellow,.yellow-copy,.h1-white,figcaption,.center-box,.mini-title,.mini-title-white,.button,.cart-quantity,.price,.submit-button-2,.submit-button-3,.text-field-4,.textarea-2,.paragraph-7,.paragraph-8,.text-size-medium,.text-size-large,.wo-store-app,.mp-live-page,.mp-acct-intro,.mp-acct-fineprint,.mp-acct-switch){font-family:var(--mp-read)!important}
+:is(h1,h2):not(.mp-broadcast-title):not([class*="mp-foc-"]):not([class*="dl-"]){font-family:var(--mp-head)!important;font-weight:850;letter-spacing:-.015em}
+:is(h3,h4,h5,h6){font-family:var(--mp-read)!important;font-weight:750;letter-spacing:-.005em}
+p,li{font-size:min(max(1em,14px),18px)}
+/* Sign-in / account: Exo title, readable labels (no 9px typewriter capitals) */
+.mp-acct-title{font-family:var(--mp-head)!important;letter-spacing:-.02em!important}
+:is(.mp-acct-eyebrow,.mp-acct-card span){font-family:var(--mp-read)!important;font-size:12px!important;letter-spacing:.06em!important}
+.mp-acct-card strong{font-family:var(--mp-head)!important}
+/* Page-not-found: theme colors and fonts instead of fixed gold and serif */
+.utility-page-wrap{background:var(--wo-bg)!important;color:var(--wo-text)!important}
+.utility-page-content :is(h1,h2,div,p){color:var(--wo-text)!important}
+.utility-page-content .button,.utility-page-content .w-button{background:var(--wo-button)!important;color:var(--wo-on-button)!important;border-color:var(--wo-button)!important;font-family:var(--mp-read)!important;font-size:14px!important;font-weight:800!important;letter-spacing:.04em!important;border-radius:999px!important;padding:12px 22px!important}
+.utility-page-content img{filter:none;opacity:.9}
+/* Shop cards: product name and price in the same sans, price bold and normal size */
+#wo-live-shop :is(.price,[class*="price"]){font-family:var(--mp-read)!important;font-weight:800!important;font-size:16px!important;line-height:1.3!important}
+/* The Webflow base sets body text to 24px; everything that inherits it (shop prices, Fan Club, page-not-found,
+   consent notes) read as oversized. One base size for the site. */
+html body{font-size:16px;line-height:1.55}
+#wo-live-shop,#wo-live-shop :is(p,a,span,div,small){font-family:var(--mp-read)!important}
+#wo-live-shop p{font-size:15px!important;line-height:1.4!important}
+#wo-live-shop img{font-size:12px}
+.utility-page-content :is(div,p){font-size:17px!important;line-height:1.5!important}

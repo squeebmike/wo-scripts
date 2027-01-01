@@ -151,3 +151,17 @@ body.mp-foc-has-cart .mp-foc-shell{padding-bottom:150px}
 #mp-foc-app *,#mp-foc-app *::before,#mp-foc-app *::after,.mp-foc-overlay *{box-sizing:border-box}
 .mp-foc-cover h3 a{color:inherit;text-decoration:none}
 .mp-foc-toolbar .mp-foc-filter-panel summary{min-height:40px;display:flex;align-items:center;font:800 13px/1 inherit;cursor:pointer}
+
+/* ==== TEXT + PHONE LAYOUT (store, 2027-01-01): two faces like the rest of the site (Exo headings, system sans
+   for reading), nothing under 12px, and covers sized so a phone shows a whole cover with its button. ==== */
+#mp-foc-app,#mp-foc-app :is(div,p,span,small,dd,dt,label,input,select,button,summary,a,li,strong,b,em){font-family:system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif!important}
+#mp-foc-app :is(.mp-foc-family-meta,.mp-foc-cover .artist,.mp-foc-cover .price){letter-spacing:.02em!important}
+#mp-foc-app :is(.mp-foc-title,.mp-foc-deadline strong,.mp-foc-family-head h2,h2){font-family:Exo,system-ui,sans-serif!important;letter-spacing:-.01em}
+#mp-foc-app :is(.mp-foc-eyebrow,.mp-foc-result-line,.mp-foc-badge,.mp-foc-family-meta,.mp-foc-deadline span){font-size:12px!important;letter-spacing:.05em!important;line-height:1.4!important}
+#mp-foc-app :is(.mp-foc-cover .artist,.mp-foc-left,.mp-foc-share,.mp-foc-subscribe){font-size:13px!important;letter-spacing:0!important;text-transform:none!important}
+#mp-foc-app .mp-foc-button{font-size:14px!important;letter-spacing:.04em!important}
+@media(max-width:600px){
+  #mp-foc-app .mp-foc-cover-image{max-width:min(240px,64vw)}
+  #mp-foc-app .mp-foc-family-head{padding:14px!important}
+  #mp-foc-app .mp-foc-family-head h2{font-size:22px!important;line-height:1.1!important;text-transform:none!important}
+}
