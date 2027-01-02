@@ -859,6 +859,59 @@ function artTile(entry,kind){
   if(kind==='print'&&Number(entry.price)>0)card.appendChild(el('span','mp-art-tile-price','$'+Number(entry.price).toFixed(2)));
   return card;
 }
+// The blank quote pop-up on the home page (store, 2027-01-02: "I need the pop up when in homepage to ask about
+// blank. How it does on the other page"). Same form and wording as the art page's "Request a quote" pop-up, sent to
+// the same request endpoint with that blank's id. Nothing is charged: Shawn emails a quote first.
+var ART_REQUEST_URL='https://still-resonance-4f87.swarnerauto.workers.dev/public/storefront/request';
+var ART_STORE_ID='0f9dd4bc-42a7-487e-a972-2905d24513e9';
+var artQuoteDialog=null;
+function artQuoteStyle(){
+  if(document.getElementById('mp-home-quote-style'))return;
+  var style=document.createElement('style');style.id='mp-home-quote-style';
+  style.textContent='.mp-home-quote{border:1px solid var(--mp-line-strong);border-radius:18px;background:var(--mp-panel);color:var(--mp-copy);padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100svh - 24px);overflow:auto}.mp-home-quote::backdrop{background:rgba(0,0,0,.66)}.mp-home-quote form{display:grid;gap:12px;padding:22px}.mp-home-quote h2{margin:0;padding-right:44px;color:var(--mp-copy)!important;font-size:clamp(24px,6vw,32px);line-height:1.1}.mp-home-quote-book{margin:0;font-weight:800;color:var(--mp-copy)}.mp-home-quote-how{margin:0;color:var(--mp-copy-soft);font-size:15px;line-height:1.5}.mp-home-quote label{display:grid;gap:6px;font-weight:700;color:var(--mp-copy);font-size:15px}.mp-home-quote input,.mp-home-quote select,.mp-home-quote textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid var(--mp-line-strong);border-radius:8px;background:var(--mp-panel-alt);color:var(--mp-copy);font:inherit;font-weight:400}.mp-home-quote-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}.mp-home-quote-send{min-height:48px;border:0;border-radius:10px;background:var(--mp-action);color:var(--mp-action-copy);font:800 16px system-ui;cursor:pointer}.mp-home-quote-send:disabled{opacity:.6}.mp-home-quote-close{position:absolute;top:14px;right:14px;width:40px;height:40px;border:0;border-radius:999px;background:transparent;color:var(--mp-copy);font-size:28px;line-height:1;cursor:pointer}.mp-home-quote :focus-visible{outline:3px solid var(--mp-accent);outline-offset:2px}.mp-home-quote-status{margin:0;min-height:1.2em;color:var(--mp-copy)}.mp-art-tile--blank{cursor:pointer}';
+  document.head.appendChild(style);
+}
+function field(labelText,input){var label=el('label','',labelText);label.appendChild(input);return label;}
+function input(name,type,attrs){var node=el(type==='textarea'?'textarea':'input');node.name=name;if(type!=='textarea')node.type=type;Object.keys(attrs||{}).forEach(function(key){node.setAttribute(key,attrs[key]);});node.required=true;return node;}
+function openArtQuote(entry){
+  if(!window.HTMLDialogElement)return false;
+  artQuoteStyle();
+  if(!artQuoteDialog){
+    var dialog=el('dialog','mp-home-quote');dialog.setAttribute('aria-labelledby','mp-home-quote-title');
+    var form=el('form');form.noValidate=false;
+    var close=el('button','mp-home-quote-close','×');close.type='button';close.setAttribute('aria-label','Close');close.addEventListener('click',function(){dialog.close();});
+    var title=el('h2','','Request a quote');title.id='mp-home-quote-title';
+    var book=el('p','mp-home-quote-book');
+    form.appendChild(close);form.appendChild(title);form.appendChild(book);
+    form.appendChild(el('p','mp-home-quote-how','Tell Shawn what you want drawn and the price you’d like to pay. He emails you a quote with your choices; you pick one and pay from that link, then we make it and ship it (or have it ready for pickup). Nothing is charged until you pay.'));
+    form.appendChild(field('Your name',input('name','text',{maxlength:'160',autocomplete:'name'})));
+    form.appendChild(field('Email',input('email','email',{maxlength:'200',autocomplete:'email'})));
+    form.appendChild(field('Desired price (USD)',input('price','number',{min:'1',max:'100000',step:'1',inputmode:'numeric',placeholder:'What you’d like to pay'})));
+    form.appendChild(field('What would you like drawn?',input('message','textarea',{minlength:'3',maxlength:'1500',rows:'4',placeholder:'Character, pose, color or black and white, anything else'})));
+    var delivery=el('select');delivery.name='delivery';['Ship to me','Local pickup'].forEach(function(v){var o=el('option','',v);o.value=v;delivery.appendChild(o);});
+    form.appendChild(field('Shipping or pickup',delivery));
+    var send=el('button','mp-home-quote-send','Send quote request');send.type='submit';form.appendChild(send);
+    var status=el('p','mp-home-quote-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');form.appendChild(status);
+    form.addEventListener('submit',function(event){
+      event.preventDefault();
+      var data=new FormData(form),price=Number(data.get('price'));
+      send.disabled=true;status.textContent='Sending…';
+      fetch(ART_REQUEST_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:ART_STORE_ID,itemId:dialog._itemId,name:data.get('name'),email:data.get('email'),message:'COMMISSION REQUEST · '+dialog._itemName+'\nDesired price: USD '+price+'\n'+data.get('delivery')+'\n'+data.get('message')})})
+        .then(function(response){return response.json().catch(function(){return{};}).then(function(result){if(!response.ok||!result.ok)throw new Error(result.error||'Could not send. Please retry.');});})
+        .then(function(){status.textContent='Request sent. Shawn will email you a quote. Nothing has been charged.';form.reset();setTimeout(function(){if(dialog.open)dialog.close();},2500);})
+        .catch(function(error){status.textContent=error.message;})
+        .then(function(){send.disabled=false;});
+    });
+    dialog.addEventListener('click',function(event){if(event.target===dialog)dialog.close();});
+    dialog.appendChild(form);document.body.appendChild(dialog);
+    dialog._book=book;dialog._status=status;artQuoteDialog=dialog;
+  }
+  artQuoteDialog._itemId=entry.id;artQuoteDialog._itemName=entry.name||'Blank cover';
+  artQuoteDialog._book.textContent=artQuoteDialog._itemName;artQuoteDialog._status.textContent='';
+  artQuoteDialog.showModal();
+  var first=artQuoteDialog.querySelector('input[name=name]');if(first)first.focus();
+  return true;
+}
 function fillArtShowcase(showcase,data){
   var prints=(data&&data.prints)||[],blanks=(data&&data.blanks)||[];
   if(!prints.length&&!blanks.length)return false;
@@ -872,10 +925,14 @@ function fillArtShowcase(showcase,data){
   if(blanks.length){
     var head=el('div','mp-art-blanks-head');
     head.appendChild(el('span','mp-section-kicker','Blanks for commissions'));
-    head.appendChild(el('p','mp-section-copy','Pick a blank, tell Shawn what you want drawn and your budget. You get a quote before you pay.'));
+    head.appendChild(el('p','mp-section-copy','Pick a blank, tell Shawn what you want drawn and the price you’d like to pay. You get a quote before you pay.'));
     showcase.appendChild(head);
     var row=el('div','mp-art-tiles mp-art-tiles--blanks');
-    blanks.slice(0,8).forEach(function(entry){row.appendChild(artTile(entry,'blank'));});
+    blanks.slice(0,8).forEach(function(entry){
+      var tile=artTile(entry,'blank');
+      if(entry.id){tile.setAttribute('aria-haspopup','dialog');tile.addEventListener('click',function(event){if(openArtQuote(entry))event.preventDefault();});}
+      row.appendChild(tile);
+    });
     showcase.appendChild(row);
     showcase.appendChild(link('Request a cover →','https://www.themanapocket.com/shawnwarnerart#mp-art-request','mp-text-link'));
   }
