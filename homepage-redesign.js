@@ -883,13 +883,10 @@ function openArtQuote(entry){
     var title=el('h2','','Request a quote');title.id='mp-home-quote-title';
     var book=el('p','mp-home-quote-book');
     form.appendChild(close);form.appendChild(title);form.appendChild(book);
-    form.appendChild(el('p','mp-home-quote-how','Tell Shawn what you want drawn and your budget. He emails you a quote with your choices; you pick one and pay from that link, then we make it and ship it (or have it ready for pickup). Nothing is charged until you pay.'));
+    form.appendChild(el('p','mp-home-quote-how','Tell Shawn what you want drawn and the price you’d like to pay. He emails you a quote with your choices; you pick one and pay from that link, then we make it and ship it (or have it ready for pickup). Nothing is charged until you pay.'));
     form.appendChild(field('Your name',input('name','text',{maxlength:'160',autocomplete:'name'})));
     form.appendChild(field('Email',input('email','email',{maxlength:'200',autocomplete:'email'})));
-    var row=el('div','mp-home-quote-row');
-    row.appendChild(field('Budget min (USD)',input('minimum','number',{min:'0',max:'100000',step:'1',inputmode:'numeric'})));
-    row.appendChild(field('Budget max (USD)',input('maximum','number',{min:'0',max:'100000',step:'1',inputmode:'numeric'})));
-    form.appendChild(row);
+    form.appendChild(field('Desired price (USD)',input('price','number',{min:'1',max:'100000',step:'1',inputmode:'numeric',placeholder:'What you’d like to pay'})));
     form.appendChild(field('What would you like drawn?',input('message','textarea',{minlength:'3',maxlength:'1500',rows:'4',placeholder:'Character, pose, color or black and white, anything else'})));
     var delivery=el('select');delivery.name='delivery';['Ship to me','Local pickup'].forEach(function(v){var o=el('option','',v);o.value=v;delivery.appendChild(o);});
     form.appendChild(field('Shipping or pickup',delivery));
@@ -897,10 +894,9 @@ function openArtQuote(entry){
     var status=el('p','mp-home-quote-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');form.appendChild(status);
     form.addEventListener('submit',function(event){
       event.preventDefault();
-      var data=new FormData(form),min=Number(data.get('minimum')),max=Number(data.get('maximum'));
-      if(max<min){status.textContent='Budget max must be at least the budget min.';return;}
+      var data=new FormData(form),price=Number(data.get('price'));
       send.disabled=true;status.textContent='Sending…';
-      fetch(ART_REQUEST_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:ART_STORE_ID,itemId:dialog._itemId,name:data.get('name'),email:data.get('email'),message:'COMMISSION REQUEST · '+dialog._itemName+'\nBudget: USD '+min+'–'+max+'\n'+data.get('delivery')+'\n'+data.get('message')})})
+      fetch(ART_REQUEST_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({storeId:ART_STORE_ID,itemId:dialog._itemId,name:data.get('name'),email:data.get('email'),message:'COMMISSION REQUEST · '+dialog._itemName+'\nDesired price: USD '+price+'\n'+data.get('delivery')+'\n'+data.get('message')})})
         .then(function(response){return response.json().catch(function(){return{};}).then(function(result){if(!response.ok||!result.ok)throw new Error(result.error||'Could not send. Please retry.');});})
         .then(function(){status.textContent='Request sent. Shawn will email you a quote. Nothing has been charged.';form.reset();setTimeout(function(){if(dialog.open)dialog.close();},2500);})
         .catch(function(error){status.textContent=error.message;})
@@ -929,7 +925,7 @@ function fillArtShowcase(showcase,data){
   if(blanks.length){
     var head=el('div','mp-art-blanks-head');
     head.appendChild(el('span','mp-section-kicker','Blanks for commissions'));
-    head.appendChild(el('p','mp-section-copy','Pick a blank, tell Shawn what you want drawn and your budget. You get a quote before you pay.'));
+    head.appendChild(el('p','mp-section-copy','Pick a blank, tell Shawn what you want drawn and the price you’d like to pay. You get a quote before you pay.'));
     showcase.appendChild(head);
     var row=el('div','mp-art-tiles mp-art-tiles--blanks');
     blanks.slice(0,8).forEach(function(entry){
