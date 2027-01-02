@@ -394,12 +394,26 @@ function renderBroadcast(stage,data){
     return;
   }
   if(live){
-    var viewer=el('div','mp-live-viewer mp-live-viewer--'+data.videoOrientation);
-    viewer.appendChild(el('div','mp-live-viewer-placeholder','The live show is happening now. Open Whatnot to watch and shop.'));
-    var liveCopy=el('div','mp-broadcast-copy');liveCopy.appendChild(el('span','mp-live-status mp-live-status--on','Live now'));
+    // LIVE ON WHATNOT + TWITCH (store, 2027-01-02: "Keep twitch showing us live"). Whatnot can't play inside the
+    // site, so the Twitch channel player stays here during a Whatnot show: it plays whenever Twitch is live too,
+    // and the Whatnot button underneath is where people buy.
+    var twinEmbed=embedHref('https://www.twitch.tv/shopthemanapocket');
+    var heldEmbed=data.embedUrl;data.embedUrl=twinEmbed;
+    var viewer=streamViewer();data.embedUrl=heldEmbed;
+    viewer.classList.add('mp-live-viewer--whatnot-twin');
+    var twinBadge=viewer.querySelector('.mp-stream-offline-badge');if(twinBadge)twinBadge.textContent='Live on Whatnot now';
+    var liveCopy=el('div','mp-broadcast-copy');
+    var liveStatus=el('span','mp-live-status mp-live-status--on','Live now on Whatnot');liveCopy.appendChild(liveStatus);
     liveCopy.appendChild(el('h2','mp-broadcast-title',data.liveTitle||'We are live at The Mana Pocket.'));
     if(data.liveDescription)liveCopy.appendChild(el('p','mp-broadcast-text',data.liveDescription));
-    var liveLink=link('Watch and shop live →',data.liveUrl||'https://www.whatnot.com/user/themanapocket','mp-button');liveLink.target='_blank';liveLink.rel='noopener';liveCopy.appendChild(liveLink);
+    var liveActions=el('div','mp-actions');
+    var liveLink=link('Shop the show on Whatnot →',data.liveUrl||'https://www.whatnot.com/user/themanapocket','mp-button');liveLink.target='_blank';liveLink.rel='noopener';liveActions.appendChild(liveLink);
+    liveActions.appendChild(link('See the schedule ↓','#pocket-calendar','mp-button mp-button--ghost'));
+    liveCopy.appendChild(liveActions);
+    viewer.addEventListener('mp:twitch-state',function(event){
+      var online=Boolean(event.detail&&event.detail.online);
+      liveStatus.textContent=online?'Live now · Watch here, shop on Whatnot':'Live now on Whatnot';
+    });
     shell.appendChild(viewer);shell.appendChild(liveCopy);
   }else if(inPerson){
     var eventCopy=el('div','mp-broadcast-copy');
